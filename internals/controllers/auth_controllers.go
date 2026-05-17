@@ -29,15 +29,15 @@ func SignUp(ctx *gin.Context) {
 		return
 	}
 
-	user, _ := repositories.GetUserByEmail(ctx, database.DB, request.Email)
+	id, _, _ := repositories.GetUserByEmail(ctx, database.DB, request.Email)
 	
-	if user != nil {
+	if id != "" {
 		ctx.JSON(http.StatusBadRequest, gin.H{
 			"message": "User already exists",
 		})
 		return
 	}
-	user = &models.User{
+	user := &models.User{
 		Name:     request.Name,
 		Email:    request.Email,
 		Password: hashedPassword,
@@ -76,7 +76,7 @@ func SignIn(ctx *gin.Context) {
 		return
 	}
 
-	user, err := repositories.GetUserByEmail(ctx, database.DB, request.Email)
+	userId, user, err := repositories.GetUserByEmail(ctx, database.DB, request.Email)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			ctx.JSON(http.StatusNotFound, gin.H{
@@ -90,9 +90,18 @@ func SignIn(ctx *gin.Context) {
 		return
 	}
 
-	if (utils.ComparePasswordHash(user.Password, request.Password)) {
+	token, err := utils.GenerateJWT(userId, request.Email)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{
+			"message": "Internal server error",
+		})
+		return
+	}
+
+	if utils.ComparePasswordHash(user.Password, request.Password) {
 		ctx.JSON(http.StatusOK, gin.H{
 			"message": "User signed in successfully",
+			"token":   token,
 		})
 		return
 	}

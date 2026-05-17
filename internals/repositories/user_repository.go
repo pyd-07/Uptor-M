@@ -21,16 +21,18 @@ func CreateUser(ctx context.Context, db *pgxpool.Pool, user *models.User) (strin
 	return id, nil
 }
 
-func GetUserByEmail(ctx context.Context, db *pgxpool.Pool, email string) (*models.User, error) {
+func GetUserByEmail(ctx context.Context, db *pgxpool.Pool, email string) (string, *models.User, error) {
 	query := `
-		SELECT name, email, password
+		SELECT id, name, email, password
 		FROM users
 		WHERE email = $1
 	`
 	var user models.User
-	err := db.QueryRow(ctx, query, email).Scan(&user.Name, &user.Email, &user.Password)
+	var id string
+	err := db.QueryRow(ctx, query, email).Scan(&id, &user.Name, &user.Email, &user.Password)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
-	return &user, nil
+	
+	return id, &user, nil
 }
