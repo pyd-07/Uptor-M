@@ -1,0 +1,17 @@
+package routes
+
+import (
+	"github.com/gin-gonic/gin"
+	"github.com/pyd-07/Uptor/internals/controllers"
+)
+
+func SetupRoutes(router *gin.Engine) {
+
+	// health routes
+	router.GET("/", controllers.Health)
+	router.GET("/ping", controllers.Ping)
+
+	// auth routes
+	router.POST("auth/signup", controllers.SignUp)
+
+}
