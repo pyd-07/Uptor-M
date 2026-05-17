@@ -2,16 +2,40 @@ package repositories
 
 import (
 	"context"
+	"errors"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pyd-07/Uptor/internals/models"
 )
 
-func GetOrganizationByName(ctx context.Context, db *pgxpool.Pool, name string) (*models.Organization , error) {
+func GetOrganization(ctx context.Context, db *pgxpool.Pool, name string, email string) (*models.Organization , error) {
 	query := `
-		SELECT id FROM organizations WHERE name = $1
+		SELECT id, name
+		FROM organizations
+		WHERE name = $1 AND email = $2
 	`
 	var organization models.Organization
-	err := db.QueryRow(ctx, query, name).Scan(&organization.ID, &organization.Name)
+	err := db.QueryRow(ctx, query, name, email).Scan(&organization.ID, &organization.Name)
 	return &organization, err
+}
+
+func CreateOrganization(ctx context.Context, db *pgxpool.Pool, organization *models.Organization) error {
+	query := `
+		INSERT INTO organizations 
+		(name, email, owner_id) 
+		VALUES ($1, $2, $3) 
+		RETURNING id
+	`
+
+	_, err := GetOrganization(ctx, db, organization.Name, organization.Email)
+	if err == nil {
+		return errors.New("ORG_EXISTS")
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+
+	err = db.QueryRow(ctx, query, organization.Name, organization.Email, organization.OwnerID).Scan(&organization.ID)
+	return err
 }

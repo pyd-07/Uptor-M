@@ -32,7 +32,7 @@ func SignUp(ctx *gin.Context) {
 	id, _, _ := repositories.GetUserByEmail(ctx, database.DB, request.Email)
 	
 	if id != "" {
-		ctx.JSON(http.StatusBadRequest, gin.H{
+		ctx.JSON(http.StatusConflict, gin.H{
 			"message": "User already exists",
 		})
 		return

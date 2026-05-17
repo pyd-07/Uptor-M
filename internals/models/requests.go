@@ -14,6 +14,7 @@ type SignInRequest struct {
 type CreateOrganizationRequest struct {
 	Name              string `json:"name" binding:"required"`
 	OrganizationEmail string `json:"organization_email" binding:"required,email"`
+	OwnerID           string   `json:"owner_id" binding:"required"`
 }
 
 type CreateMonitorRequest struct {

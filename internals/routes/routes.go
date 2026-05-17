@@ -15,4 +15,6 @@ func SetupRoutes(router *gin.Engine) {
 	router.POST("auth/signup", controllers.SignUp)
 	router.POST("auth/signin", controllers.SignIn)
 
+	// organization routes
+	router.POST("org/create", controllers.CreateOrganization)
 }
