@@ -7,11 +7,30 @@ import (
 	"github.com/pyd-07/Uptor/internals/models"
 )
 
-func CreateUser(ctx context.Context, db *pgxpool.Pool, user *models.User) error {
+func CreateUser(ctx context.Context, db *pgxpool.Pool, user *models.User) (string, error) {
 	query := `
-		INSERT INTO users (name, email, password, organization_id)
-		VALUES ($1, $2, $3, $4)
+		INSERT INTO users (name, email, password)
+		VALUES ($1, $2, $3)
+		RETURNING id
 	`
-	_, err := db.Exec(ctx, query, user.Name, user.Email, user.Password, user.OrganizationId)
-	return err
+	var id string
+	err := db.QueryRow(ctx, query, user.Name, user.Email, user.Password).Scan(&id)
+	if err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+func GetUserByEmail(ctx context.Context, db *pgxpool.Pool, email string) (*models.User, error) {
+	query := `
+		SELECT name, email, password
+		FROM users
+		WHERE email = $1
+	`
+	var user models.User
+	err := db.QueryRow(ctx, query, email).Scan(&user.Name, &user.Email, &user.Password)
+	if err != nil {
+		return nil, err
+	}
+	return &user, nil
 }
