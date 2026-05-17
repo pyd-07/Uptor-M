@@ -1,0 +1,5 @@
+ALTER TABLE organizations
+ADD CONSTRAINT fk_owner
+FOREIGN KEY (owner_id)
+REFERENCES users(id)
+ON DELETE SET NULL;
