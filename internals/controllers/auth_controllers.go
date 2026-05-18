@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/jackc/pgx/v5"
 	"github.com/pyd-07/Uptor/internals/database"
 	"github.com/pyd-07/Uptor/internals/models"
 	"github.com/pyd-07/Uptor/internals/repositories"
@@ -78,7 +77,7 @@ func SignIn(ctx *gin.Context) {
 
 	userId, user, err := repositories.GetUserByEmail(ctx, database.DB, request.Email)
 	if err != nil {
-		if err == pgx.ErrNoRows {
+		if err.Error() == "USER_NOT_FOUND" {
 			ctx.JSON(http.StatusNotFound, gin.H{
 				"message": "User not found",
 			})

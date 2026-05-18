@@ -8,7 +8,7 @@ type SignUpRequest struct {
 
 type SignInRequest struct {
 	Email    string `json:"email" binding:"required,email"`
-	Password string `json:"password" binding:"required"`
+	Password string `json:"password" binding:"required,min=6"`
 }
 
 type CreateOrganizationRequest struct {
@@ -28,4 +28,9 @@ type CreateMonitorRequest struct {
 type DeleteUserRequest struct {
 	Email    string `json:"email" binding:"required,email"`
 	Password string `json:"password" binding:"required,min=6"`
+}
+
+type DeleteOrganizationRequest struct {
+	Name  string `json:"name" binding:"required"`
+	Email string `json:"organization_email" binding:"required,email"`
 }

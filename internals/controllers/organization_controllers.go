@@ -43,3 +43,30 @@ func CreateOrganization(ctx *gin.Context) {
 	})
 
 }
+
+func DeleteOrganization(ctx *gin.Context) {
+	var request models.DeleteOrganizationRequest
+	err := ctx.ShouldBindJSON(&request)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{
+			"message": "Invalid Request Body",
+		})
+		return
+	}
+	err = repositories.DeleteOrganization(ctx, database.DB, &request)
+	if err != nil {
+		if err.Error() == "ORG_NOT_FOUND" {
+			ctx.JSON(http.StatusNotFound, gin.H{
+				"message": "Organization not found",
+			})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, gin.H{
+			"message": "Failed to delete organization",
+		})
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{
+		"message": "Organization deleted successfully",
+	})
+}

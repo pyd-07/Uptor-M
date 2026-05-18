@@ -17,6 +17,7 @@ func SetupRoutes(router *gin.Engine) {
 
 	// organization routes
 	router.POST("org/create", controllers.CreateOrganization)
+	router.DELETE("org/delete", controllers.DeleteOrganization)
 
 	// user routes
 	router.DELETE("user/delete", controllers.DeleteUser)
