@@ -24,3 +24,8 @@ type CreateMonitorRequest struct {
 	IntervalSec    int    `json:"interval_sec" binding:"required"`
 	TimeoutMs      int    `json:"timeout_ms" binding:"required"`
 }
+
+type DeleteUserRequest struct {
+	Email    string `json:"email" binding:"required,email"`
+	Password string `json:"password" binding:"required,min=6"`
+}
