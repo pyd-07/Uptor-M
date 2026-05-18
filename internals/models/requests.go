@@ -18,7 +18,7 @@ type CreateOrganizationRequest struct {
 }
 
 type CreateMonitorRequest struct {
-	OrganizationID string   `json:"organization_id" binding:"required"`
+	OrganizationID string `json:"organization_id" binding:"required"`
 	Name           string `json:"name" binding:"required"`
 	URL            string `json:"url" binding:"required,url"`
 	IntervalSec    int    `json:"interval_sec" binding:"required,min=300"`
@@ -37,4 +37,8 @@ type DeleteOrganizationRequest struct {
 
 type GetMonitorsRequest struct {
 	OrganizationID string `form:"organization_id" binding:"required"`
+}
+
+type DeleteMonitorRequest struct {
+	MonitorId      string `json:"monitor_id" binding:"required"`
 }

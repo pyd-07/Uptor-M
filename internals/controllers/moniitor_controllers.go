@@ -1,7 +1,6 @@
 package controllers
 
 import (
-	"log"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -49,7 +48,6 @@ func GetMonitors(ctx *gin.Context) {
 	}
 	monitors, err := repositories.GetMonitors(ctx, database.DB, request.OrganizationID)
 	if err != nil {
-		log.Println(err)
 		ctx.JSON(http.StatusInternalServerError, gin.H{
 			"message": "Failed to get monitors",
 		})
@@ -58,5 +56,32 @@ func GetMonitors(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, gin.H{
 		"message":  "Monitors retrieved successfully",
 		"monitors": monitors,
+	})
+}
+
+func DeleteMonitor(ctx *gin.Context) {
+	var request models.DeleteMonitorRequest
+	err := ctx.ShouldBindJSON(&request)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{
+			"message": "Invalid request body",
+		})
+		return
+	}
+	err = repositories.DeleteMonitor(ctx, database.DB, request)
+	if err != nil {
+		if err.Error() == "MONITOR_NOT_FOUND"{
+			ctx.JSON(http.StatusNotFound, gin.H{
+				"message": "Monitor Not Found",
+			})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, gin.H{
+			"message": "Failed to delete monitor",
+		})
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{
+		"message": "Monitor deleted successfully",
 	})
 }
