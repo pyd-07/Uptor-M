@@ -1,0 +1,2 @@
+ALTER TABLE monitors
+ALTER COLUMN status_code DROP DEFAULT;

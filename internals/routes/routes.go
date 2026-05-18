@@ -21,4 +21,8 @@ func SetupRoutes(router *gin.Engine) {
 
 	// user routes
 	router.DELETE("user/delete", controllers.DeleteUser)
+
+	// monitor routes
+	router.POST("monitor/create", controllers.CreateMonitor)
+	router.GET("/monitors", controllers.GetMonitors)
 }

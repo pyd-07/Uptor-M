@@ -3,8 +3,8 @@ package models
 import "time"
 
 type Monitor struct {
-	ID 				uint 		`db:"id"`
-	OrganizationID 	uint 		`db:"organization_id"`
+	ID 				string 		`db:"id"`
+	OrganizationID 	string 		`db:"organization_id"`
 	Name 			string 		`db:"name"`
 	URL 			string 		`db:"url"`
 	Status			string		`db:"status"`
@@ -13,7 +13,6 @@ type Monitor struct {
 	TimeoutMs 		int 		`db:"timeout_ms"`
 	CreatedAt 		time.Time 	`db:"created_at"`
 	Active 			bool 		`db:"active"`
-	Deleted  		bool 		`db:"deleted"`
 }
 
 type MonitorChecks struct {
