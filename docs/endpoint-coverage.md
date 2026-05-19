@@ -2,12 +2,14 @@
 
 Insomnia export: `docs/uptor-insomnia.json`
 
+Contributor orientation: `docs/contributor-handbook.md`
+
 Import the file into Insomnia and set these environment variables:
 
 - `base_url`: API base URL, default `http://localhost:8080`
-- `auth_token`: JWT returned by `/auth/signup` or `/auth/signin`
-- `org_id`: organization ID returned by `POST /organizations`
-- `monitor_id`: monitor ID returned by `POST /organizations/:orgID/monitors`
+- `auth_token`: JWT returned by `/auth/signup` or `/auth/signin`; stored automatically by the Insomnia collection
+- `org_id`: organization ID returned by organization list/create requests; stored automatically by the Insomnia collection
+- `monitor_id`: monitor ID returned by monitor list/create requests; stored automatically by the Insomnia collection
 - `member_user_id`: existing user ID to add with `POST /organizations/:orgID/members`
 
 | Covered | Method | Path | Auth | Notes |
