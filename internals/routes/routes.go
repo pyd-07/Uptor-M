@@ -26,4 +26,7 @@ func SetupRoutes(router *gin.Engine) {
 	router.POST("monitor/create", controllers.CreateMonitor)
 	router.GET("/monitors", controllers.GetMonitors)
 	router.DELETE("/monitor/delete", controllers.DeleteMonitor)
+
+	// monitor_checks routes
+	router.GET("/monitor_checks", controllers.GetMonitorChecks)
 }

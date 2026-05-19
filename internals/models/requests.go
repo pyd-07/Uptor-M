@@ -42,3 +42,7 @@ type GetMonitorsRequest struct {
 type DeleteMonitorRequest struct {
 	MonitorId      string `json:"monitor_id" binding:"required"`
 }
+
+type GetMonitorChecksRequest struct {
+	MonitorId string `form:"monitor_id" binding:"required"`
+}

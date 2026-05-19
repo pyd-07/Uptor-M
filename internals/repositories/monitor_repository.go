@@ -13,7 +13,7 @@ func GetMonitors(ctx context.Context, db *pgxpool.Pool, organizationID string) (
     query := `
         SELECT id, name, url, organization_id, status, status_code, interval_sec, timeout_ms, created_at, active
         FROM monitors
-        WHERE organization_id = $1 AND deleted = false
+        WHERE organization_id = $1
     `
     rows, err := db.Query(ctx, query, organizationID)
     if err != nil {
@@ -51,7 +51,7 @@ func GetMonitorByName(ctx context.Context, db *pgxpool.Pool, name string, organi
 	query := `
 		SELECT id, name, url, organization_id, status, status_code, interval_sec, timeout_ms, created_at, active
 		FROM monitors
-		WHERE name = $1 AND organization_id = $2 AND deleted = false
+		WHERE name = $1 AND organization_id = $2
 	`
 	err := db.QueryRow(ctx, query, name, organizationID).Scan(
 		&monitor.ID,
@@ -75,7 +75,7 @@ func GetMonitorById(ctx context.Context, db *pgxpool.Pool, monitorId string) (*m
 	query := `
 		SELECT id, name, url, organization_id, status, status_code, interval_sec, timeout_ms, created_at, active
 		FROM monitors
-		WHERE id=$1 AND deleted=false
+		WHERE id=$1
 	`
 	var monitor models.Monitor
 	err := db.QueryRow(ctx, query, monitorId).Scan(
@@ -91,6 +91,9 @@ func GetMonitorById(ctx context.Context, db *pgxpool.Pool, monitorId string) (*m
 		&monitor.Active,
 	)
 	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, errors.New("MONITOR_NOT_FOUND")
+		}
 		return nil, err
 	}
 	return &monitor, nil
@@ -135,9 +138,6 @@ func DeleteMonitor(ctx context.Context, db *pgxpool.Pool, request models.DeleteM
 
 	_, err := GetMonitorById(ctx, db, request.MonitorId)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows){
-			return errors.New("MONITOR_NOT_FOUND")
-		}
 		return err
 	}
 	query := `

@@ -15,9 +15,9 @@ type Monitor struct {
 	Active 			bool 		`db:"active"`
 }
 
-type MonitorChecks struct {
-	ID 				uint 		`db:"id"`
-	MonitorID 		uint 		`db:"monitor_id"`
+type MonitorCheck struct {
+	ID 				string 		`db:"id"`
+	MonitorID 		string		`db:"monitor_id"`
 	StatusCode 		int 		`db:"status_code"`
 	ResponseTimeMs 	int 		`db:"response_time_ms"`
 	ErrorMessage 	string 		`db:"error_message"`
