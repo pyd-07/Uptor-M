@@ -1,6 +1,0 @@
-ALTER TABLE monitors
-ADD COLUMN IF NOT EXISTS deleted BOOLEAN DEFAULT FALSE;
-
-UPDATE monitors
-SET deleted = false
-WHERE deleted IS NULL;

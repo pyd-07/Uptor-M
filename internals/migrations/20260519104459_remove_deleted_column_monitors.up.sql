@@ -1,2 +1,0 @@
-ALTER TABLE monitors
-DROP COLUMN IF EXISTS deleted;

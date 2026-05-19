@@ -2,31 +2,68 @@ package routes
 
 import (
 	"github.com/gin-gonic/gin"
+
 	"github.com/pyd-07/Uptor/internals/controllers"
+	"github.com/pyd-07/Uptor/internals/middlewares"
 )
 
 func SetupRoutes(router *gin.Engine) {
 
-	// health routes
+
+	// Health Routes
 	router.GET("/", controllers.Health)
 	router.GET("/ping", controllers.Ping)
 
-	// auth routes
-	router.POST("auth/signup", controllers.SignUp)
-	router.POST("auth/signin", controllers.SignIn)
+	// Auth Routes
+	auth := router.Group("/auth")
+	{
+		auth.POST("/signup", controllers.SignUp)
+		auth.POST("/signin", controllers.SignIn)
+	}
 
-	// organization routes
-	router.POST("org/create", controllers.CreateOrganization)
-	router.DELETE("org/delete", controllers.DeleteOrganization)
+	// Protected Routes
+	protected := router.Group("/")
+	protected.Use(middlewares.AuthMiddleWare())
 
-	// user routes
-	router.DELETE("user/delete", controllers.DeleteUser)
+	{
+		// User Routes
+		protected.DELETE("/users/me", controllers.DeleteUser)
 
-	// monitor routes
-	router.POST("monitor/create", controllers.CreateMonitor)
-	router.GET("/monitors", controllers.GetMonitors)
-	router.DELETE("/monitor/delete", controllers.DeleteMonitor)
+		// Organization Routes
+		protected.POST("/organizations", controllers.CreateOrganization)
 
-	// monitor_checks routes
-	router.GET("/monitor_checks", controllers.GetMonitorChecks)
+		protected.DELETE(
+			"/organizations/:orgID",
+			controllers.DeleteOrganization,
+		)
+
+		// Organization Scoped Routes
+		orgRoutes := protected.Group("/organizations/:orgID")
+
+		// orgRoutes.Use(
+		// 	middlewares.OrganizationMemberMiddleware(),
+		// )
+
+		{
+			// Monitor Routes
+			orgRoutes.POST(
+				"/monitors",
+				controllers.CreateMonitor,
+			)
+			orgRoutes.GET(
+				"/monitors",
+				controllers.GetMonitors,
+			)
+			orgRoutes.DELETE(
+				"/monitors/:monitorID",
+				controllers.DeleteMonitor,
+			)
+
+			// Monitor Checks
+			orgRoutes.GET(
+				"/monitor-checks",
+				controllers.GetMonitorChecks,
+			)
+		}
+	}
 }

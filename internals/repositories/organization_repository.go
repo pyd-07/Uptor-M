@@ -9,15 +9,15 @@ import (
 	"github.com/pyd-07/Uptor/internals/models"
 )
 
-func GetOrganization(ctx context.Context, db *pgxpool.Pool, name string, email string) (*models.Organization, error) {
+func GetOrganizationById(ctx context.Context, db *pgxpool.Pool, organizationId string) (*models.Organization, error) {
 	query := `
 		SELECT id, owner_id, created_at
 		FROM organizations
-		WHERE name = $1 AND email = $2
+		WHERE id = $1
 	`
 
 	var organization models.Organization
-	err := db.QueryRow(ctx, query, name, email).Scan(&organization.ID, &organization.OwnerID, &organization.CreatedAt)
+	err := db.QueryRow(ctx, query, organizationId).Scan(&organization.ID, &organization.OwnerID, &organization.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -29,31 +29,30 @@ func CreateOrganization(ctx context.Context, db *pgxpool.Pool, organization *mod
 		INSERT INTO organizations 
 		(name, email, owner_id) 
 		VALUES ($1, $2, $3) 
+		ON CONFLICT ON CONSTRAINT unique_org_name_email DO NOTHING
 		RETURNING id, created_at
 	`
 
-	_, err := GetOrganization(ctx, db, organization.Name, organization.Email)
-	if err == nil {
-		return errors.New("ORG_EXISTS")
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
+	err := db.QueryRow(ctx, query, organization.Name, organization.Email, organization.OwnerID).Scan(&organization.ID, &organization.CreatedAt)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return errors.New("ORG_EXISTS")
+		}
 		return err
 	}
-
-	err = db.QueryRow(ctx, query, organization.Name, organization.Email, organization.OwnerID).Scan(&organization.ID, &organization.CreatedAt)
-	return err
+	return nil
 }
 
-func DeleteOrganization(ctx context.Context, db *pgxpool.Pool, organization *models.DeleteOrganizationRequest) error {
-	
-	org, err := GetOrganization(ctx, db, organization.Name, organization.Email)
+func DeleteOrganization(ctx context.Context, db *pgxpool.Pool, organizationId string) error {
+
+	org, err := GetOrganizationById(ctx, db, organizationId)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errors.New("ORG_NOT_FOUND")
 		}
 		return err
 	}
-	
+
 	query := `
 		DELETE FROM organizations
 		WHERE id = $1

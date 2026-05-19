@@ -14,7 +14,6 @@ type SignInRequest struct {
 type CreateOrganizationRequest struct {
 	Name              string `json:"name" binding:"required"`
 	OrganizationEmail string `json:"organization_email" binding:"required,email"`
-	OwnerID           string   `json:"owner_id" binding:"required"`
 }
 
 type CreateMonitorRequest struct {
@@ -30,17 +29,14 @@ type DeleteUserRequest struct {
 	Password string `json:"password" binding:"required,min=6"`
 }
 
-type DeleteOrganizationRequest struct {
-	Name  string `json:"name" binding:"required"`
-	Email string `json:"organization_email" binding:"required,email"`
-}
-
 type GetMonitorsRequest struct {
 	OrganizationID string `form:"organization_id" binding:"required"`
+	Limit          int    `form:"limit" binding:"omitempty,min=1,max=100"`
+	Offset         int    `form:"offset" binding:"omitempty,min=0"`
 }
 
 type DeleteMonitorRequest struct {
-	MonitorId      string `json:"monitor_id" binding:"required"`
+	MonitorId string `json:"monitor_id" binding:"required"`
 }
 
 type GetMonitorChecksRequest struct {

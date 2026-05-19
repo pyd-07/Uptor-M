@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"log"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -19,6 +20,7 @@ func CreateMonitor(ctx *gin.Context) {
 		return
 	}
 	monitor, err := repositories.CreateMonitor(ctx, database.DB, request)
+	log.Println("Error", err)
 	if err != nil {
 		if err.Error() == "MONITOR_ALREADY_EXISTS" {
 			ctx.JSON(http.StatusBadRequest, gin.H{
@@ -46,7 +48,15 @@ func GetMonitors(ctx *gin.Context) {
 		})
 		return
 	}
-	monitors, err := repositories.GetMonitors(ctx, database.DB, request.OrganizationID)
+
+	limit := request.Limit
+	if limit == 0 {
+		limit = 50
+	}
+
+	offset := request.Offset
+
+	monitors, err := repositories.GetMonitors(ctx, database.DB, request.OrganizationID, limit, offset)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{
 			"message": "Failed to get monitors",
@@ -70,7 +80,7 @@ func DeleteMonitor(ctx *gin.Context) {
 	}
 	err = repositories.DeleteMonitor(ctx, database.DB, request)
 	if err != nil {
-		if err.Error() == "MONITOR_NOT_FOUND"{
+		if err.Error() == "MONITOR_NOT_FOUND" {
 			ctx.JSON(http.StatusNotFound, gin.H{
 				"message": "Monitor Not Found",
 			})

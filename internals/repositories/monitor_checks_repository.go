@@ -2,18 +2,13 @@ package repositories
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pyd-07/Uptor/internals/models"
 )
 
 func GetMonitorChecks(ctx context.Context, db *pgxpool.Pool, monitorID string) ([]models.MonitorCheck, error) {
-	
-	_, err := GetMonitorById(ctx, db, monitorID)
-	if err != nil {
-		return nil, err
-	}
-	
 	query := `
         SELECT id, monitor_id, status_code, response_time_ms, error_message, checked_at
         FROM monitor_checks
@@ -46,6 +41,11 @@ func GetMonitorChecks(ctx context.Context, db *pgxpool.Pool, monitorID string) (
 	if err = rows.Err(); err != nil {
 		return nil, err
 	}
+
+	if len(checks) == 0 {
+		return nil, errors.New("NO_CHECKS_FOUND")
+	}
+
 	return checks, nil
 }
 

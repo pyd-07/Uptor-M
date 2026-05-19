@@ -1,2 +1,0 @@
-ALTER TABLE monitors
-ALTER COLUMN status_code SET DEFAULT 0;

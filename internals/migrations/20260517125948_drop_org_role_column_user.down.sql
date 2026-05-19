@@ -1,2 +1,0 @@
-ALTER TABLE users ADD COLUMN organization_id INTEGER;
-ALTER TABLE users ADD COLUMN role TEXT;

@@ -1,7 +1,6 @@
 package controllers
 
 import (
-	"log"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -19,13 +18,19 @@ func CreateOrganization(ctx *gin.Context) {
 		})
 		return
 	}
+	userId, exists := ctx.Get("user_id")
+	if !exists {
+		ctx.JSON(http.StatusUnauthorized, gin.H{
+			"message": "User not found",
+		})
+		return
+	}
 	organization := &models.Organization{
 		Name:    request.Name,
 		Email:   request.OrganizationEmail,
-		OwnerID: request.OwnerID,
+		OwnerID: userId.(string),
 	}
 	err = repositories.CreateOrganization(ctx.Request.Context(), database.DB, organization)
-	log.Printf("Error: %v", err)
 	if err != nil {
 		if err.Error() == "ORG_EXISTS" {
 			ctx.JSON(http.StatusConflict, gin.H{
@@ -45,15 +50,9 @@ func CreateOrganization(ctx *gin.Context) {
 }
 
 func DeleteOrganization(ctx *gin.Context) {
-	var request models.DeleteOrganizationRequest
-	err := ctx.ShouldBindJSON(&request)
-	if err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{
-			"message": "Invalid Request Body",
-		})
-		return
-	}
-	err = repositories.DeleteOrganization(ctx, database.DB, &request)
+	organizationId := ctx.Param("orgID")
+
+	err := repositories.DeleteOrganization(ctx, database.DB, organizationId)
 	if err != nil {
 		if err.Error() == "ORG_NOT_FOUND" {
 			ctx.JSON(http.StatusNotFound, gin.H{

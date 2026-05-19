@@ -5,27 +5,19 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/pyd-07/Uptor/internals/database"
-	"github.com/pyd-07/Uptor/internals/models"
 	"github.com/pyd-07/Uptor/internals/repositories"
 )
 
 func DeleteUser(ctx *gin.Context) {
-	var request models.DeleteUserRequest
-	err := ctx.ShouldBindJSON(&request)
-	if err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{
-			"message": "Invalid request body",
+	userId, exists := ctx.Get("user_id")
+	if !exists {
+		ctx.JSON(http.StatusUnauthorized, gin.H{
+			"message": "User not found",
 		})
 		return
 	}
-	err = repositories.DeleteUserByEmailAndPassword(ctx, database.DB, &request)
+	err := repositories.DeleteUserById(ctx, database.DB, userId.(string))
 	if err != nil {
-		if err.Error() == "INVALID_CREDENTIAL" || err.Error() == "USER_NOT_FOUND" {
-			ctx.JSON(http.StatusUnauthorized, gin.H{
-				"message": "Invalid credentials",
-			})
-			return
-		}
 		ctx.JSON(http.StatusInternalServerError, gin.H{
 			"message": "Internal server error",
 		})

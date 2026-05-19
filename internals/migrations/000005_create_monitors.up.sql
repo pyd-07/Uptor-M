@@ -5,11 +5,12 @@ CREATE TABLE monitors (
         ON DELETE CASCADE,
     name TEXT NOT NULL,
     url TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'n/c',
-    status_code INT,
+    status TEXT NOT NULL DEFAULT 'unknown',
+    status_code INT DEFAULT 0,
     interval_sec INT NOT NULL DEFAULT 300,
     timeout_ms INT NOT NULL DEFAULT 5000,
-    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
     active BOOLEAN NOT NULL DEFAULT TRUE,
-    deleted BOOLEAN NOT NULL DEFAULT FALSE
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    CONSTRAINT unique_monitor_name_org
+        UNIQUE(name, organization_id)
 );

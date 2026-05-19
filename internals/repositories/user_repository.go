@@ -7,7 +7,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pyd-07/Uptor/internals/models"
-	"github.com/pyd-07/Uptor/internals/utils"
 )
 
 func CreateUser(ctx context.Context, db *pgxpool.Pool, user *models.User) (string, error) {
@@ -43,21 +42,12 @@ func GetUserByEmail(ctx context.Context, db *pgxpool.Pool, email string) (string
 	return id, &user, nil
 }
 
-func DeleteUserByEmailAndPassword(ctx context.Context, db *pgxpool.Pool, credentials *models.DeleteUserRequest) error {
-	var user *models.User
-	_, user, err := GetUserByEmail(ctx, db, credentials.Email)
-	if err != nil {
-		return err
-	}
-	
-	if !utils.ComparePasswordHash(user.Password, credentials.Password) {
-		return errors.New("INVALID_CREDENTIALS")
-	}
+func DeleteUserById(ctx context.Context, db *pgxpool.Pool, userId string) error {
 	query := `
 		DELETE FROM users
-		WHERE email = $1
+		WHERE id = $1
 	`
-	_, err = db.Exec(ctx, query, user.Email)
+	_, err := db.Exec(ctx, query, userId)
 	if err != nil {
 		return err
 	}
