@@ -2,152 +2,127 @@ package repositories
 
 import (
 	"context"
-	"errors"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pyd-07/Uptor/internals/models"
+	"github.com/pyd-07/Uptor/internals/utils"
 )
 
-func GetMonitors(ctx context.Context, db *pgxpool.Pool, organizationID string, limit int, offset int) ([]models.Monitor, error) {
+type MonitorRepository struct {
+	db DBTX
+}
+
+func NewMonitorRepository(db DBTX) *MonitorRepository {
+	return &MonitorRepository{db: db}
+}
+
+func (r *MonitorRepository) Create(ctx context.Context, monitor *models.Monitor) (*models.Monitor, error) {
 	query := `
-        SELECT id, name, url, organization_id, status, status_code, interval_sec, timeout_ms, created_at, active
-        FROM monitors
-        WHERE organization_id = $1
-        ORDER BY created_at DESC
-        LIMIT $2 OFFSET $3
-    `
-	rows, err := db.Query(ctx, query, organizationID, limit, offset)
+		INSERT INTO monitors (organization_id, name, url, interval_sec, timeout_ms)
+		VALUES ($1, $2, $3, $4, $5)
+		RETURNING id, organization_id, name, url, status, status_code, interval_sec, timeout_ms, active, created_at
+	`
+
+	var created models.Monitor
+	err := r.db.QueryRow(ctx, query,
+		monitor.OrganizationID,
+		monitor.Name,
+		monitor.URL,
+		monitor.IntervalSec,
+		monitor.TimeoutMs,
+	).Scan(
+		&created.ID,
+		&created.OrganizationID,
+		&created.Name,
+		&created.URL,
+		&created.Status,
+		&created.StatusCode,
+		&created.IntervalSec,
+		&created.TimeoutMs,
+		&created.Active,
+		&created.CreatedAt,
+	)
 	if err != nil {
-		return nil, err
+		return nil, mapRepositoryError(err)
+	}
+
+	return &created, nil
+}
+
+func (r *MonitorRepository) ListByOrganization(ctx context.Context, organizationID string, limit, offset int) ([]models.Monitor, error) {
+	query := `
+		SELECT id, organization_id, name, url, status, status_code, interval_sec, timeout_ms, active, created_at
+		FROM monitors
+		WHERE organization_id = $1
+		ORDER BY created_at DESC
+		LIMIT $2 OFFSET $3
+	`
+
+	rows, err := r.db.Query(ctx, query, organizationID, limit, offset)
+	if err != nil {
+		return nil, mapRepositoryError(err)
 	}
 	defer rows.Close()
 
 	var monitors []models.Monitor
 	for rows.Next() {
-		var m models.Monitor
-		err := rows.Scan(
-			&m.ID,
-			&m.Name,
-			&m.URL,
-			&m.OrganizationID,
-			&m.Status,
-			&m.StatusCode,
-			&m.IntervalSec,
-			&m.TimeoutMs,
-			&m.CreatedAt,
-			&m.Active,
-		)
-		if err != nil {
-			return nil, err
+		var monitor models.Monitor
+		if err := rows.Scan(
+			&monitor.ID,
+			&monitor.OrganizationID,
+			&monitor.Name,
+			&monitor.URL,
+			&monitor.Status,
+			&monitor.StatusCode,
+			&monitor.IntervalSec,
+			&monitor.TimeoutMs,
+			&monitor.Active,
+			&monitor.CreatedAt,
+		); err != nil {
+			return nil, mapRepositoryError(err)
 		}
-		monitors = append(monitors, m)
+		monitors = append(monitors, monitor)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, mapRepositoryError(err)
 	}
 
 	return monitors, nil
 }
 
-func GetMonitorByName(ctx context.Context, db *pgxpool.Pool, name string, organizationID string) (*models.Monitor, error) {
-	var monitor models.Monitor
+func (r *MonitorRepository) FindByIDInOrganization(ctx context.Context, organizationID, monitorID string) (*models.Monitor, error) {
 	query := `
-		SELECT id, name, url, organization_id, status, status_code, interval_sec, timeout_ms, created_at, active
+		SELECT id, organization_id, name, url, status, status_code, interval_sec, timeout_ms, active, created_at
 		FROM monitors
-		WHERE name = $1 AND organization_id = $2
+		WHERE organization_id = $1 AND id = $2
 	`
-	err := db.QueryRow(ctx, query, name, organizationID).Scan(
-		&monitor.ID,
-		&monitor.Name,
-		&monitor.URL,
-		&monitor.OrganizationID,
-		&monitor.Status,
-		&monitor.StatusCode,
-		&monitor.IntervalSec,
-		&monitor.TimeoutMs,
-		&monitor.CreatedAt,
-		&monitor.Active,
-	)
-	if err != nil {
-		return nil, err
-	}
-	return &monitor, nil
-}
 
-func GetMonitorById(ctx context.Context, db *pgxpool.Pool, monitorId string) (*models.Monitor, error) {
-	query := `
-		SELECT id, name, url, organization_id, status, status_code, interval_sec, timeout_ms, created_at, active
-		FROM monitors
-		WHERE id=$1
-	`
 	var monitor models.Monitor
-	err := db.QueryRow(ctx, query, monitorId).Scan(
+	err := r.db.QueryRow(ctx, query, organizationID, monitorID).Scan(
 		&monitor.ID,
+		&monitor.OrganizationID,
 		&monitor.Name,
 		&monitor.URL,
-		&monitor.OrganizationID,
 		&monitor.Status,
 		&monitor.StatusCode,
 		&monitor.IntervalSec,
 		&monitor.TimeoutMs,
-		&monitor.CreatedAt,
 		&monitor.Active,
+		&monitor.CreatedAt,
 	)
 	if err != nil {
-		if err == pgx.ErrNoRows {
-			return nil, errors.New("MONITOR_NOT_FOUND")
-		}
-		return nil, err
+		return nil, mapRepositoryError(err)
 	}
+
 	return &monitor, nil
 }
 
-func CreateMonitor(ctx context.Context, db *pgxpool.Pool, monitorRequest models.CreateMonitorRequest) (*models.Monitor, error) {
-	var monitor models.Monitor
-	query := `
-		INSERT INTO monitors (organization_id, name, url, interval_sec, timeout_ms)
-		VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (name, organization_id) DO NOTHING
-		RETURNING id, name, url, organization_id, status, status_code, interval_sec, timeout_ms, created_at, active
-	`
-	err := db.QueryRow(ctx, query,
-		monitorRequest.OrganizationID,
-		monitorRequest.Name,
-		monitorRequest.URL,
-		monitorRequest.IntervalSec,
-		monitorRequest.TimeoutMs,
-	).Scan(
-		&monitor.ID,
-		&monitor.Name,
-		&monitor.URL,
-		&monitor.OrganizationID,
-		&monitor.Status,
-		&monitor.StatusCode,
-		&monitor.IntervalSec,
-		&monitor.TimeoutMs,
-		&monitor.CreatedAt,
-		&monitor.Active,
-	)
+func (r *MonitorRepository) DeleteByIDInOrganization(ctx context.Context, organizationID, monitorID string) error {
+	tag, err := r.db.Exec(ctx, `DELETE FROM monitors WHERE organization_id = $1 AND id = $2`, organizationID, monitorID)
 	if err != nil {
-		if err == pgx.ErrNoRows {
-			return &models.Monitor{}, errors.New("MONITOR_ALREADY_EXISTS")
-		}
-		return &models.Monitor{}, err
+		return mapRepositoryError(err)
 	}
-	return &monitor, nil
-}
-
-func DeleteMonitor(ctx context.Context, db *pgxpool.Pool, request models.DeleteMonitorRequest) error {
-
-	_, err := GetMonitorById(ctx, db, request.MonitorId)
-	if err != nil {
-		return err
-	}
-	query := `
-		DELETE FROM monitors
-		WHERE id = $1
-	`
-	_, err = db.Exec(ctx, query, request.MonitorId)
-	if err != nil {
-		return err
+	if tag.RowsAffected() == 0 {
+		return utils.ErrNotFound
 	}
 	return nil
 }

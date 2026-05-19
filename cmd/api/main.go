@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"log"
+	"os"
 
 	"github.com/joho/godotenv"
 	"github.com/pyd-07/Uptor/internals/database"
@@ -13,13 +15,20 @@ import (
 func main() {
 	err := godotenv.Load()
 	if err != nil {
-		log.Fatal("Failed to load .env")
+		log.Println("No .env file loaded; using process environment")
 	}
-	database.ConnectDataBase()
+
+	db, err := database.NewPool(context.Background(), os.Getenv("DATABASE_URL"))
+	if err != nil {
+		log.Fatalf("Failed to connect to database: %v", err)
+	}
+	defer db.Close()
 
 	router := gin.Default()
 
-	routes.SetupRoutes(router)
+	routes.SetupRoutes(router, db)
 
-	router.Run(":8080")
+	if err := router.Run(":8080"); err != nil {
+		log.Fatalf("Server failed: %v", err)
+	}
 }

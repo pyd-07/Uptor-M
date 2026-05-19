@@ -4,108 +4,44 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/pyd-07/Uptor/internals/database"
-	"github.com/pyd-07/Uptor/internals/models"
-	"github.com/pyd-07/Uptor/internals/repositories"
-	"github.com/pyd-07/Uptor/internals/utils"
+	"github.com/pyd-07/Uptor/internals/dto"
+	"github.com/pyd-07/Uptor/internals/services"
 )
 
-func SignUp(ctx *gin.Context) {
-	var request models.SignUpRequest
-	err := ctx.ShouldBindJSON(&request)
-	if err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{
-			"message": "Invalid Request Body",
-		})
-		return
-	}
-
-	hashedPassword, err := utils.HashPassword(request.Password)
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{
-			"message": "Failed to hash password",
-		})
-		return
-	}
-
-	id, _, _ := repositories.GetUserByEmail(ctx, database.DB, request.Email)
-	
-	if id != "" {
-		ctx.JSON(http.StatusConflict, gin.H{
-			"message": "User already exists",
-		})
-		return
-	}
-	user := &models.User{
-		Name:     request.Name,
-		Email:    request.Email,
-		Password: hashedPassword,
-	}
-
-	userId, err := repositories.CreateUser(ctx, database.DB, user)
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{
-			"message": "Internal server error",
-		})
-		return
-	}
-	
-	token, err := utils.GenerateJWT(userId, request.Email)
-
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{
-			"message": "Internal server error",
-		})
-		return
-	}
-
-	ctx.JSON(http.StatusOK, gin.H{
-		"message": "User created successfully",
-		"token":   token,
-	})
+type AuthController struct {
+	auth *services.AuthService
 }
 
-func SignIn(ctx *gin.Context) {
-	var request models.SignInRequest
-	err := ctx.ShouldBindJSON(&request)
-	if err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{
-			"message": "Invalid Request Body",
-		})
+func NewAuthController(auth *services.AuthService) *AuthController {
+	return &AuthController{auth: auth}
+}
+
+func (c *AuthController) SignUp(ctx *gin.Context) {
+	var request dto.SignUpRequest
+	if !bindJSON(ctx, &request) {
 		return
 	}
 
-	userId, user, err := repositories.GetUserByEmail(ctx, database.DB, request.Email)
+	response, err := c.auth.SignUp(ctx.Request.Context(), request)
 	if err != nil {
-		if err.Error() == "USER_NOT_FOUND" {
-			ctx.JSON(http.StatusNotFound, gin.H{
-				"message": "User not found",
-			})
-			return
-		}
-		ctx.JSON(http.StatusInternalServerError, gin.H{
-			"message": "Internal Server Error",
-		})
+		respondError(ctx, err)
 		return
 	}
 
-	token, err := utils.GenerateJWT(userId, request.Email)
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{
-			"message": "Internal server error",
-		})
+	ctx.JSON(http.StatusCreated, response)
+}
+
+func (c *AuthController) SignIn(ctx *gin.Context) {
+	var request dto.SignInRequest
+	if !bindJSON(ctx, &request) {
 		return
 	}
 
-	if utils.ComparePasswordHash(user.Password, request.Password) {
-		ctx.JSON(http.StatusOK, gin.H{
-			"message": "User signed in successfully",
-			"token":   token,
-		})
+	response, err := c.auth.SignIn(ctx.Request.Context(), request)
+	if err != nil {
+		respondError(ctx, err)
 		return
 	}
-	
-	ctx.JSON(http.StatusUnauthorized, gin.H{
-		"message": "Invalid credentials",
-	})
+
+	ctx.JSON(http.StatusOK, response)
 }

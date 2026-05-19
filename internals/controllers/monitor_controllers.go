@@ -1,97 +1,76 @@
 package controllers
 
 import (
-	"log"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/pyd-07/Uptor/internals/database"
-	"github.com/pyd-07/Uptor/internals/models"
-	"github.com/pyd-07/Uptor/internals/repositories"
+	"github.com/pyd-07/Uptor/internals/dto"
+	"github.com/pyd-07/Uptor/internals/middleware"
+	"github.com/pyd-07/Uptor/internals/services"
 )
 
-func CreateMonitor(ctx *gin.Context) {
-	var request models.CreateMonitorRequest
-	err := ctx.ShouldBindJSON(&request)
-	if err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{
-			"message": "Invalid request body",
-		})
-		return
-	}
-	monitor, err := repositories.CreateMonitor(ctx, database.DB, request)
-	log.Println("Error", err)
-	if err != nil {
-		if err.Error() == "MONITOR_ALREADY_EXISTS" {
-			ctx.JSON(http.StatusBadRequest, gin.H{
-				"message": "Monitor already exists",
-			})
-			return
-		}
-		ctx.JSON(http.StatusInternalServerError, gin.H{
-			"message": "Failed to create monitor",
-		})
-		return
-	}
-	ctx.JSON(http.StatusOK, gin.H{
-		"message": "Monitor created successfully",
-		"monitor": monitor,
-	})
+type MonitorController struct {
+	monitors *services.MonitorService
 }
 
-func GetMonitors(ctx *gin.Context) {
-	var request models.GetMonitorsRequest
-	err := ctx.ShouldBindQuery(&request)
-	if err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{
-			"message": "Invalid request parameters",
-		})
-		return
-	}
-
-	limit := request.Limit
-	if limit == 0 {
-		limit = 50
-	}
-
-	offset := request.Offset
-
-	monitors, err := repositories.GetMonitors(ctx, database.DB, request.OrganizationID, limit, offset)
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{
-			"message": "Failed to get monitors",
-		})
-		return
-	}
-	ctx.JSON(http.StatusOK, gin.H{
-		"message":  "Monitors retrieved successfully",
-		"monitors": monitors,
-	})
+func NewMonitorController(monitors *services.MonitorService) *MonitorController {
+	return &MonitorController{monitors: monitors}
 }
 
-func DeleteMonitor(ctx *gin.Context) {
-	var request models.DeleteMonitorRequest
-	err := ctx.ShouldBindJSON(&request)
-	if err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{
-			"message": "Invalid request body",
-		})
+func (c *MonitorController) Create(ctx *gin.Context) {
+	var request dto.CreateMonitorRequest
+	if !bindJSON(ctx, &request) {
 		return
 	}
-	err = repositories.DeleteMonitor(ctx, database.DB, request)
+
+	organizationID, _ := middleware.CurrentOrganizationID(ctx)
+	monitor, err := c.monitors.Create(ctx.Request.Context(), organizationID, request)
 	if err != nil {
-		if err.Error() == "MONITOR_NOT_FOUND" {
-			ctx.JSON(http.StatusNotFound, gin.H{
-				"message": "Monitor Not Found",
-			})
-			return
-		}
-		ctx.JSON(http.StatusInternalServerError, gin.H{
-			"message": "Failed to delete monitor",
-		})
+		respondError(ctx, err)
 		return
 	}
-	ctx.JSON(http.StatusOK, gin.H{
-		"message": "Monitor deleted successfully",
-	})
+
+	ctx.JSON(http.StatusCreated, gin.H{"monitor": monitor})
+}
+
+func (c *MonitorController) List(ctx *gin.Context) {
+	var query dto.ListMonitorsQuery
+	if !bindQuery(ctx, &query) {
+		return
+	}
+
+	organizationID, _ := middleware.CurrentOrganizationID(ctx)
+	monitors, err := c.monitors.List(ctx.Request.Context(), organizationID, query)
+	if err != nil {
+		respondError(ctx, err)
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{"monitors": monitors})
+}
+
+func (c *MonitorController) Delete(ctx *gin.Context) {
+	organizationID, _ := middleware.CurrentOrganizationID(ctx)
+	if err := c.monitors.Delete(ctx.Request.Context(), organizationID, ctx.Param("monitorID")); err != nil {
+		respondError(ctx, err)
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.MessageResponse{Message: "monitor deleted"})
+}
+
+func (c *MonitorController) ListChecks(ctx *gin.Context) {
+	var query dto.ListMonitorChecksQuery
+	if !bindQuery(ctx, &query) {
+		return
+	}
+
+	organizationID, _ := middleware.CurrentOrganizationID(ctx)
+	checks, err := c.monitors.ListChecks(ctx.Request.Context(), organizationID, query)
+	if err != nil {
+		respondError(ctx, err)
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{"checks": checks})
 }

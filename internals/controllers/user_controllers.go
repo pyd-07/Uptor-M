@@ -4,26 +4,31 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/pyd-07/Uptor/internals/database"
-	"github.com/pyd-07/Uptor/internals/repositories"
+	"github.com/pyd-07/Uptor/internals/dto"
+	"github.com/pyd-07/Uptor/internals/middleware"
+	"github.com/pyd-07/Uptor/internals/services"
+	"github.com/pyd-07/Uptor/internals/utils"
 )
 
-func DeleteUser(ctx *gin.Context) {
-	userId, exists := ctx.Get("user_id")
-	if !exists {
-		ctx.JSON(http.StatusUnauthorized, gin.H{
-			"message": "User not found",
-		})
+type UserController struct {
+	users *services.UserService
+}
+
+func NewUserController(users *services.UserService) *UserController {
+	return &UserController{users: users}
+}
+
+func (c *UserController) DeleteMe(ctx *gin.Context) {
+	userID, ok := middleware.CurrentUserID(ctx)
+	if !ok {
+		respondError(ctx, utils.ErrUnauthorized)
 		return
 	}
-	err := repositories.DeleteUserById(ctx, database.DB, userId.(string))
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{
-			"message": "Internal server error",
-		})
+
+	if err := c.users.DeleteCurrentUser(ctx.Request.Context(), userID); err != nil {
+		respondError(ctx, err)
 		return
 	}
-	ctx.JSON(http.StatusOK, gin.H{
-		"message": "User deleted successfully",
-	})
+
+	ctx.JSON(http.StatusOK, dto.MessageResponse{Message: "user deleted"})
 }

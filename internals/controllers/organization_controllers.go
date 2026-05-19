@@ -4,68 +4,89 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/pyd-07/Uptor/internals/database"
-	"github.com/pyd-07/Uptor/internals/models"
-	"github.com/pyd-07/Uptor/internals/repositories"
+	"github.com/pyd-07/Uptor/internals/dto"
+	"github.com/pyd-07/Uptor/internals/middleware"
+	"github.com/pyd-07/Uptor/internals/services"
+	"github.com/pyd-07/Uptor/internals/utils"
 )
 
-func CreateOrganization(ctx *gin.Context) {
-	var request models.CreateOrganizationRequest
-	err := ctx.ShouldBindJSON(&request)
-	if err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{
-			"message": "Invalid Request Body",
-		})
-		return
-	}
-	userId, exists := ctx.Get("user_id")
-	if !exists {
-		ctx.JSON(http.StatusUnauthorized, gin.H{
-			"message": "User not found",
-		})
-		return
-	}
-	organization := &models.Organization{
-		Name:    request.Name,
-		Email:   request.OrganizationEmail,
-		OwnerID: userId.(string),
-	}
-	err = repositories.CreateOrganization(ctx.Request.Context(), database.DB, organization)
-	if err != nil {
-		if err.Error() == "ORG_EXISTS" {
-			ctx.JSON(http.StatusConflict, gin.H{
-				"message": "Organization already exists",
-			})
-			return
-		}
-		ctx.JSON(http.StatusInternalServerError, gin.H{
-			"message": "Failed to create organization",
-		})
-		return
-	}
-	ctx.JSON(http.StatusOK, gin.H{
-		"message": "Organization created successfully",
-	})
-
+type OrganizationController struct {
+	organizations *services.OrganizationService
 }
 
-func DeleteOrganization(ctx *gin.Context) {
-	organizationId := ctx.Param("orgID")
+func NewOrganizationController(organizations *services.OrganizationService) *OrganizationController {
+	return &OrganizationController{organizations: organizations}
+}
 
-	err := repositories.DeleteOrganization(ctx, database.DB, organizationId)
-	if err != nil {
-		if err.Error() == "ORG_NOT_FOUND" {
-			ctx.JSON(http.StatusNotFound, gin.H{
-				"message": "Organization not found",
-			})
-			return
-		}
-		ctx.JSON(http.StatusInternalServerError, gin.H{
-			"message": "Failed to delete organization",
-		})
+func (c *OrganizationController) Create(ctx *gin.Context) {
+	var request dto.CreateOrganizationRequest
+	if !bindJSON(ctx, &request) {
 		return
 	}
-	ctx.JSON(http.StatusOK, gin.H{
-		"message": "Organization deleted successfully",
-	})
+
+	userID, ok := middleware.CurrentUserID(ctx)
+	if !ok {
+		respondError(ctx, utils.ErrUnauthorized)
+		return
+	}
+
+	organization, err := c.organizations.Create(ctx.Request.Context(), userID, request)
+	if err != nil {
+		respondError(ctx, err)
+		return
+	}
+
+	ctx.JSON(http.StatusCreated, gin.H{"organization": organization})
+}
+
+func (c *OrganizationController) List(ctx *gin.Context) {
+	userID, ok := middleware.CurrentUserID(ctx)
+	if !ok {
+		respondError(ctx, utils.ErrUnauthorized)
+		return
+	}
+
+	organizations, err := c.organizations.ListForUser(ctx.Request.Context(), userID)
+	if err != nil {
+		respondError(ctx, err)
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{"organizations": organizations})
+}
+
+func (c *OrganizationController) Delete(ctx *gin.Context) {
+	userID, ok := middleware.CurrentUserID(ctx)
+	if !ok {
+		respondError(ctx, utils.ErrUnauthorized)
+		return
+	}
+
+	if err := c.organizations.Delete(ctx.Request.Context(), userID, ctx.Param("orgID")); err != nil {
+		respondError(ctx, err)
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.MessageResponse{Message: "organization deleted"})
+}
+
+func (c *OrganizationController) AddMember(ctx *gin.Context) {
+	var request dto.AddOrganizationMemberRequest
+	if !bindJSON(ctx, &request) {
+		return
+	}
+
+	userID, ok := middleware.CurrentUserID(ctx)
+	if !ok {
+		respondError(ctx, utils.ErrUnauthorized)
+		return
+	}
+
+	member, err := c.organizations.AddMember(ctx.Request.Context(), userID, ctx.Param("orgID"), request)
+	if err != nil {
+		respondError(ctx, err)
+		return
+	}
+
+	ctx.JSON(http.StatusCreated, gin.H{"member": member})
 }

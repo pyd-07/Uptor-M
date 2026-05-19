@@ -2,8 +2,9 @@ package database
 
 import (
 	"context"
-	"log"
+	"fmt"
 	"os"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -12,27 +13,37 @@ import (
 var DB *pgxpool.Pool
 
 func ConnectDataBase() {
-
-	config, err := pgxpool.ParseConfig(os.Getenv("DATABASE_URL"))
+	conn, err := NewPool(context.Background(), os.Getenv("DATABASE_URL"))
 	if err != nil {
-		log.Fatalf("Failed to parse database config: %v", err)
+		panic(err)
 	}
-
-	// IMPORTANT: Disable prepared statement cache
-	config.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
-
-	conn, err := pgxpool.NewWithConfig(context.Background(), config)
-	if err != nil {
-		log.Fatalf("Failed to connect to database: %v", err)
-	}
-
-	var version string
-	err = conn.QueryRow(context.Background(), "SELECT version()").Scan(&version)
-	if err != nil {
-		log.Fatalf("Failed to execute query: %v", err)
-	}
-
-	log.Printf("Connected to database. Version: %s", version)
 
 	DB = conn
+}
+
+func NewPool(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
+	if databaseURL == "" {
+		return nil, fmt.Errorf("DATABASE_URL is required")
+	}
+
+	config, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("parse database config: %w", err)
+	}
+
+	config.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
+	config.MaxConnIdleTime = 5 * time.Minute
+	config.MaxConnLifetime = 30 * time.Minute
+
+	conn, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		return nil, fmt.Errorf("connect database: %w", err)
+	}
+
+	if err := conn.Ping(ctx); err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("ping database: %w", err)
+	}
+
+	return conn, nil
 }

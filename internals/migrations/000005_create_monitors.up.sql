@@ -11,6 +11,8 @@ CREATE TABLE monitors (
     timeout_ms INT NOT NULL DEFAULT 5000,
     active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    CONSTRAINT monitors_interval_sec_check CHECK (interval_sec >= 30),
+    CONSTRAINT monitors_timeout_ms_check CHECK (timeout_ms >= 100),
     CONSTRAINT unique_monitor_name_org
         UNIQUE(name, organization_id)
 );

@@ -1,1 +1,1 @@
-DROP TABLE IF EXISTS monitor_checks CASCADE;
+DROP TABLE IF EXISTS monitor_checks;

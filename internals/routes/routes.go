@@ -2,68 +2,79 @@ package routes
 
 import (
 	"github.com/gin-gonic/gin"
-
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pyd-07/Uptor/internals/controllers"
-	"github.com/pyd-07/Uptor/internals/middlewares"
+	"github.com/pyd-07/Uptor/internals/middleware"
+	"github.com/pyd-07/Uptor/internals/models"
+	"github.com/pyd-07/Uptor/internals/repositories"
+	"github.com/pyd-07/Uptor/internals/services"
 )
 
-func SetupRoutes(router *gin.Engine) {
+func SetupRoutes(router *gin.Engine, db *pgxpool.Pool) {
+	userRepository := repositories.NewUserRepository(db)
+	organizationRepository := repositories.NewOrganizationRepository(db)
+	monitorRepository := repositories.NewMonitorRepository(db)
+	monitorCheckRepository := repositories.NewMonitorCheckRepository(db)
 
+	authService := services.NewAuthService(userRepository)
+	userService := services.NewUserService(userRepository)
+	organizationService := services.NewOrganizationService(db, organizationRepository, userRepository)
+	monitorService := services.NewMonitorService(monitorRepository, monitorCheckRepository)
 
-	// Health Routes
+	authController := controllers.NewAuthController(authService)
+	userController := controllers.NewUserController(userService)
+	organizationController := controllers.NewOrganizationController(organizationService)
+	monitorController := controllers.NewMonitorController(monitorService)
+
 	router.GET("/", controllers.Health)
 	router.GET("/ping", controllers.Ping)
 
-	// Auth Routes
 	auth := router.Group("/auth")
 	{
-		auth.POST("/signup", controllers.SignUp)
-		auth.POST("/signin", controllers.SignIn)
+		auth.POST("/signup", authController.SignUp)
+		auth.POST("/signin", authController.SignIn)
 	}
 
-	// Protected Routes
 	protected := router.Group("/")
-	protected.Use(middlewares.AuthMiddleWare())
-
+	protected.Use(middleware.AuthMiddleware())
 	{
-		// User Routes
-		protected.DELETE("/users/me", controllers.DeleteUser)
+		protected.DELETE("/users/me", userController.DeleteMe)
 
-		// Organization Routes
-		protected.POST("/organizations", controllers.CreateOrganization)
+		protected.GET("/organizations", organizationController.List)
+		protected.POST("/organizations", organizationController.Create)
 
-		protected.DELETE(
-			"/organizations/:orgID",
-			controllers.DeleteOrganization,
-		)
-
-		// Organization Scoped Routes
-		orgRoutes := protected.Group("/organizations/:orgID")
-
-		// orgRoutes.Use(
-		// 	middlewares.OrganizationMemberMiddleware(),
-		// )
-
+		organizationRoutes := protected.Group("/organizations/:orgID")
+		organizationRoutes.Use(middleware.OrganizationMemberMiddleware(organizationService))
 		{
-			// Monitor Routes
-			orgRoutes.POST(
-				"/monitors",
-				controllers.CreateMonitor,
-			)
-			orgRoutes.GET(
-				"/monitors",
-				controllers.GetMonitors,
-			)
-			orgRoutes.DELETE(
-				"/monitors/:monitorID",
-				controllers.DeleteMonitor,
+			organizationRoutes.DELETE(
+				"",
+				middleware.RequireOrganizationRole(models.OrganizationRoleOwner),
+				organizationController.Delete,
 			)
 
-			// Monitor Checks
-			orgRoutes.GET(
-				"/monitor-checks",
-				controllers.GetMonitorChecks,
+			organizationRoutes.POST(
+				"/members",
+				middleware.RequireOrganizationRole(models.OrganizationRoleOwner, models.OrganizationRoleAdmin),
+				organizationController.AddMember,
 			)
+
+			organizationRoutes.GET("/monitors", monitorController.List)
+			organizationRoutes.POST(
+				"/monitors",
+				middleware.RequireOrganizationRole(
+					models.OrganizationRoleOwner,
+					models.OrganizationRoleAdmin,
+					models.OrganizationRoleMember,
+				),
+				monitorController.Create,
+			)
+			organizationRoutes.DELETE(
+				"/monitors/:monitorID",
+				middleware.RequireOrganizationRole(models.OrganizationRoleOwner, models.OrganizationRoleAdmin),
+				monitorController.Delete,
+			)
+
+			organizationRoutes.GET("/monitor-checks", monitorController.ListChecks)
 		}
 	}
 }
