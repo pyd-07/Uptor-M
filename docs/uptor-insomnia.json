@@ -60,7 +60,7 @@
       "modified": 0,
       "created": 0,
       "name": "Auth",
-      "description": "Signup and signin. Copy the token from the response into auth_token.",
+      "description": "Signup and signin. Successful responses automatically store the returned JWT in auth_token.",
       "environment": {},
       "environmentPropertyOrder": null,
       "metaSortKey": 200
@@ -167,7 +167,7 @@
       "created": 0,
       "url": "{{ _.base_url }}/auth/signup",
       "name": "POST /auth/signup",
-      "description": "Creates a user and returns a JWT token.",
+      "description": "Creates a user and returns a JWT token. The after-response script stores token in auth_token.",
       "method": "POST",
       "body": {
         "mimeType": "application/json",
@@ -183,6 +183,7 @@
       "authentication": {},
       "metaSortKey": 100,
       "isPrivate": false,
+      "afterResponseScript": "const jsonBody = insomnia.response.json();\n\nif (insomnia.response.code === 201 && jsonBody.token) {\n  insomnia.environment.set(\"auth_token\", jsonBody.token);\n}\n",
       "settingStoreCookies": true,
       "settingSendCookies": true,
       "settingDisableRenderRequestBody": false,
@@ -198,7 +199,7 @@
       "created": 0,
       "url": "{{ _.base_url }}/auth/signin",
       "name": "POST /auth/signin",
-      "description": "Authenticates a user and returns a JWT token. Put token into auth_token.",
+      "description": "Authenticates a user and returns a JWT token. The after-response script stores token in auth_token.",
       "method": "POST",
       "body": {
         "mimeType": "application/json",
@@ -214,6 +215,7 @@
       "authentication": {},
       "metaSortKey": 200,
       "isPrivate": false,
+      "afterResponseScript": "const jsonBody = insomnia.response.json();\n\nif (insomnia.response.code === 200 && jsonBody.token) {\n  insomnia.environment.set(\"auth_token\", jsonBody.token);\n}\n",
       "settingStoreCookies": true,
       "settingSendCookies": true,
       "settingDisableRenderRequestBody": false,
