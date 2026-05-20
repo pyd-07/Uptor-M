@@ -3,6 +3,7 @@ package repositories
 import (
 	"context"
 
+	"github.com/pyd-07/Uptor/internals/logging"
 	"github.com/pyd-07/Uptor/internals/models"
 	"github.com/pyd-07/Uptor/internals/utils"
 )
@@ -42,6 +43,7 @@ func (r *MonitorRepository) Create(ctx context.Context, monitor *models.Monitor)
 		&created.CreatedAt,
 	)
 	if err != nil {
+		logging.FromContext(ctx).Error("insert monitor query failed", "error", err)
 		return nil, mapRepositoryError(err)
 	}
 
@@ -59,6 +61,7 @@ func (r *MonitorRepository) ListByOrganization(ctx context.Context, organization
 
 	rows, err := r.db.Query(ctx, query, organizationID, limit, offset)
 	if err != nil {
+		logging.FromContext(ctx).Error("list monitors query failed", "error", err)
 		return nil, mapRepositoryError(err)
 	}
 	defer rows.Close()
@@ -78,11 +81,13 @@ func (r *MonitorRepository) ListByOrganization(ctx context.Context, organization
 			&monitor.Active,
 			&monitor.CreatedAt,
 		); err != nil {
+			logging.FromContext(ctx).Error("scan monitor row failed", "error", err)
 			return nil, mapRepositoryError(err)
 		}
 		monitors = append(monitors, monitor)
 	}
 	if err := rows.Err(); err != nil {
+		logging.FromContext(ctx).Error("iterate monitor rows failed", "error", err)
 		return nil, mapRepositoryError(err)
 	}
 
@@ -110,6 +115,7 @@ func (r *MonitorRepository) FindByIDInOrganization(ctx context.Context, organiza
 		&monitor.CreatedAt,
 	)
 	if err != nil {
+		logging.FromContext(ctx).Error("find monitor query failed", "error", err)
 		return nil, mapRepositoryError(err)
 	}
 
@@ -119,6 +125,7 @@ func (r *MonitorRepository) FindByIDInOrganization(ctx context.Context, organiza
 func (r *MonitorRepository) DeleteByIDInOrganization(ctx context.Context, organizationID, monitorID string) error {
 	tag, err := r.db.Exec(ctx, `DELETE FROM monitors WHERE organization_id = $1 AND id = $2`, organizationID, monitorID)
 	if err != nil {
+		logging.FromContext(ctx).Error("delete monitor query failed", "error", err)
 		return mapRepositoryError(err)
 	}
 	if tag.RowsAffected() == 0 {
@@ -135,6 +142,7 @@ func (r *MonitorRepository) ListActive(ctx context.Context) ([]models.Monitor, e
 	`
 	rows, err := r.db.Query(ctx, query)
 	if err != nil {
+		logging.FromContext(ctx).Error("list active monitors query failed", "error", err)
 		return nil, mapRepositoryError(err)
 	}
 	defer rows.Close()
@@ -154,11 +162,13 @@ func (r *MonitorRepository) ListActive(ctx context.Context) ([]models.Monitor, e
 			&monitor.Active,
 			&monitor.CreatedAt,
 		); err != nil {
+			logging.FromContext(ctx).Error("scan active monitor row failed", "error", err)
 			return nil, mapRepositoryError(err)
 		}
 		monitors = append(monitors, monitor)
 	}
 	if err := rows.Err(); err != nil {
+		logging.FromContext(ctx).Error("iterate active monitor rows failed", "error", err)
 		return nil, mapRepositoryError(err)
 	}
 
@@ -172,6 +182,7 @@ func (r *MonitorRepository) UpdateStatus(ctx context.Context, monitorID, status 
 		WHERE id = $1
 	`, monitorID, status, statusCode)
 	if err != nil {
+		logging.FromContext(ctx).Error("update monitor status query failed", "error", err)
 		return mapRepositoryError(err)
 	}
 	if tag.RowsAffected() == 0 {

@@ -5,6 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/pyd-07/Uptor/internals/dto"
+	"github.com/pyd-07/Uptor/internals/logging"
 	"github.com/pyd-07/Uptor/internals/services"
 )
 
@@ -30,6 +31,8 @@ func OrganizationMemberMiddleware(organizations *services.OrganizationService) g
 
 		ctx.Set(contextOrganizationID, organizationID)
 		ctx.Set(contextOrganizationRole, member.Role)
+		requestCtx := logging.WithOrganizationID(ctx.Request.Context(), organizationID)
+		ctx.Request = ctx.Request.WithContext(requestCtx)
 		ctx.Next()
 	}
 }

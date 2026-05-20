@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pyd-07/Uptor/internals/dto"
+	"github.com/pyd-07/Uptor/internals/logging"
 	"github.com/pyd-07/Uptor/internals/models"
 	"github.com/pyd-07/Uptor/internals/repositories"
 )
@@ -38,6 +39,8 @@ func NewMonitorService(db *pgxpool.Pool, monitors *repositories.MonitorRepositor
 }
 
 func (s *MonitorService) Create(ctx context.Context, organizationID string, request dto.CreateMonitorRequest) (*models.Monitor, error) {
+	ctx = logging.WithOrganizationID(ctx, organizationID)
+
 	intervalSec := request.IntervalSec
 	if intervalSec == 0 {
 		intervalSec = defaultMonitorIntervalSec
@@ -48,13 +51,20 @@ func (s *MonitorService) Create(ctx context.Context, organizationID string, requ
 		timeoutMs = defaultMonitorTimeoutMs
 	}
 
-	return s.monitors.Create(ctx, &models.Monitor{
+	created, err := s.monitors.Create(ctx, &models.Monitor{
 		OrganizationID: organizationID,
 		Name:           request.Name,
 		URL:            request.URL,
 		IntervalSec:    intervalSec,
 		TimeoutMs:      timeoutMs,
 	})
+	if err != nil {
+		logging.FromContext(ctx).Error("create monitor failed", "error", err)
+		return nil, err
+	}
+
+	logging.FromContext(logging.WithMonitorID(ctx, created.ID)).Debug("monitor created")
+	return created, nil
 }
 
 func (s *MonitorService) List(ctx context.Context, organizationID string, query dto.ListMonitorsQuery) ([]models.Monitor, error) {
@@ -67,10 +77,24 @@ func (s *MonitorService) List(ctx context.Context, organizationID string, query 
 }
 
 func (s *MonitorService) Delete(ctx context.Context, organizationID, monitorID string) error {
-	return s.monitors.DeleteByIDInOrganization(ctx, organizationID, monitorID)
+	ctx = logging.WithOrganizationID(ctx, organizationID)
+	ctx = logging.WithMonitorID(ctx, monitorID)
+
+	if err := s.monitors.DeleteByIDInOrganization(ctx, organizationID, monitorID); err != nil {
+		logging.FromContext(ctx).Error("delete monitor failed", "error", err)
+		return err
+	}
+
+	logging.FromContext(ctx).Debug("monitor deleted")
+	return nil
 }
 
 func (s *MonitorService) ListChecks(ctx context.Context, organizationID string, query dto.ListMonitorChecksQuery) ([]models.MonitorCheck, error) {
+	ctx = logging.WithOrganizationID(ctx, organizationID)
+	if query.MonitorID != "" {
+		ctx = logging.WithMonitorID(ctx, query.MonitorID)
+	}
+
 	limit := query.Limit
 	if limit == 0 {
 		limit = defaultChecksLimit
@@ -78,11 +102,19 @@ func (s *MonitorService) ListChecks(ctx context.Context, organizationID string, 
 
 	if query.MonitorID != "" {
 		if _, err := s.monitors.FindByIDInOrganization(ctx, organizationID, query.MonitorID); err != nil {
+			logging.FromContext(ctx).Warn("monitor check query rejected", "error", err)
 			return nil, err
 		}
 	}
 
-	return s.monitorChecks.ListByOrganization(ctx, organizationID, query.MonitorID, limit, query.Offset)
+	checks, err := s.monitorChecks.ListByOrganization(ctx, organizationID, query.MonitorID, limit, query.Offset)
+	if err != nil {
+		logging.FromContext(ctx).Error("list monitor checks failed", "error", err)
+		return nil, err
+	}
+
+	logging.FromContext(ctx).Debug("monitor checks listed", "count", len(checks))
+	return checks, nil
 }
 
 func (s *MonitorService) ListActiveForChecking(ctx context.Context) ([]models.Monitor, error) {
@@ -90,8 +122,11 @@ func (s *MonitorService) ListActiveForChecking(ctx context.Context) ([]models.Mo
 }
 
 func (s *MonitorService) RecordCheckResult(ctx context.Context, result MonitorCheckResult) (*models.MonitorCheck, error) {
+	ctx = logging.WithMonitorID(ctx, result.MonitorID)
+
 	tx, err := s.db.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
+		logging.FromContext(ctx).Error("begin monitor check transaction failed", "error", err)
 		return nil, err
 	}
 	defer func() {
@@ -113,14 +148,17 @@ func (s *MonitorService) RecordCheckResult(ctx context.Context, result MonitorCh
 		CheckedAt:      result.CheckedAt,
 	})
 	if err != nil {
+		logging.FromContext(ctx).Error("persist monitor check failed", "error", err)
 		return nil, err
 	}
 
 	if err := monitors.UpdateStatus(ctx, result.MonitorID, result.Status, result.StatusCode); err != nil {
+		logging.FromContext(ctx).Error("update monitor status failed", "error", err)
 		return nil, err
 	}
 
 	if err := tx.Commit(ctx); err != nil {
+		logging.FromContext(ctx).Error("commit monitor check transaction failed", "error", err)
 		return nil, err
 	}
 

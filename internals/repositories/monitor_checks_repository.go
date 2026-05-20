@@ -3,6 +3,7 @@ package repositories
 import (
 	"context"
 
+	"github.com/pyd-07/Uptor/internals/logging"
 	"github.com/pyd-07/Uptor/internals/models"
 )
 
@@ -27,6 +28,7 @@ func (r *MonitorCheckRepository) ListByOrganization(ctx context.Context, organiz
 
 	rows, err := r.db.Query(ctx, query, organizationID, monitorID, limit, offset)
 	if err != nil {
+		logging.FromContext(ctx).Error("list monitor checks query failed", "error", err)
 		return nil, mapRepositoryError(err)
 	}
 	defer rows.Close()
@@ -43,11 +45,13 @@ func (r *MonitorCheckRepository) ListByOrganization(ctx context.Context, organiz
 			&check.ErrorMessage,
 			&check.CheckedAt,
 		); err != nil {
+			logging.FromContext(ctx).Error("scan monitor check row failed", "error", err)
 			return nil, mapRepositoryError(err)
 		}
 		checks = append(checks, check)
 	}
 	if err := rows.Err(); err != nil {
+		logging.FromContext(ctx).Error("iterate monitor check rows failed", "error", err)
 		return nil, mapRepositoryError(err)
 	}
 
@@ -80,6 +84,7 @@ func (r *MonitorCheckRepository) Create(ctx context.Context, check *models.Monit
 		&created.CheckedAt,
 	)
 	if err != nil {
+		logging.FromContext(ctx).Error("insert monitor check query failed", "error", err)
 		return nil, mapRepositoryError(err)
 	}
 

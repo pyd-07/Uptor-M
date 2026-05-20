@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/pyd-07/Uptor/internals/dto"
+	"github.com/pyd-07/Uptor/internals/logging"
 	"github.com/pyd-07/Uptor/internals/utils"
 )
 
@@ -25,6 +26,8 @@ func AuthMiddleware() gin.HandlerFunc {
 		}
 
 		ctx.Set(contextUserID, claims.Subject)
+		requestCtx := logging.WithUserID(ctx.Request.Context(), claims.Subject)
+		ctx.Request = ctx.Request.WithContext(requestCtx)
 		ctx.Next()
 	}
 }
