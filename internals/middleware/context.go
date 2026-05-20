@@ -6,10 +6,21 @@ import (
 )
 
 const (
+	contextRequestID        = "request_id"
 	contextUserID           = "user_id"
 	contextOrganizationID   = "organization_id"
 	contextOrganizationRole = "organization_role"
 )
+
+func CurrentRequestID(ctx *gin.Context) (string, bool) {
+	requestID, ok := ctx.Get(contextRequestID)
+	if !ok {
+		return "", false
+	}
+
+	value, ok := requestID.(string)
+	return value, ok && value != ""
+}
 
 func CurrentUserID(ctx *gin.Context) (string, bool) {
 	userID, ok := ctx.Get(contextUserID)

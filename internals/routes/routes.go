@@ -1,6 +1,8 @@
 package routes
 
 import (
+	"log/slog"
+
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pyd-07/Uptor/internals/controllers"
@@ -10,7 +12,10 @@ import (
 	"github.com/pyd-07/Uptor/internals/services"
 )
 
-func SetupRoutes(router *gin.Engine, db *pgxpool.Pool) {
+func SetupRoutes(db *pgxpool.Pool, logger *slog.Logger) *gin.Engine {
+	router := gin.New()
+	router.Use(middleware.RequestLoggingMiddleware(logger), middleware.PanicRecoveryMiddleware(logger))
+
 	userRepository := repositories.NewUserRepository(db)
 	organizationRepository := repositories.NewOrganizationRepository(db)
 	monitorRepository := repositories.NewMonitorRepository(db)
@@ -77,4 +82,6 @@ func SetupRoutes(router *gin.Engine, db *pgxpool.Pool) {
 			organizationRoutes.GET("/monitor-checks", monitorController.ListChecks)
 		}
 	}
+
+	return router
 }
