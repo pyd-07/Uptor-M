@@ -1,8 +1,6 @@
 package middleware
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -30,11 +28,11 @@ func RequestLoggingMiddleware(baseLogger *slog.Logger) gin.HandlerFunc {
 		startedAt := time.Now()
 		requestID := strings.TrimSpace(ctx.GetHeader(requestIDHeader))
 		if requestID == "" {
-			requestID = newRequestID()
+			requestID = logging.GenerateRequestID()
 		}
 
 		ctx.Header(requestIDHeader, requestID)
-		ctx.Set(contextRequestID, requestID)
+		ctx.Set("request_id", requestID)
 
 		path := ctx.FullPath()
 		if path == "" {
@@ -51,25 +49,13 @@ func RequestLoggingMiddleware(baseLogger *slog.Logger) gin.HandlerFunc {
 		latency := time.Since(startedAt)
 		status := ctx.Writer.Status()
 		requestLogger := logging.FromContext(ctx.Request.Context())
-		fields := []any{
-			"method", ctx.Request.Method,
-			"path", path,
-			"status", status,
-			"latency", latency.String(),
-		}
 
+		errMsg := ""
 		if len(ctx.Errors) > 0 {
-			fields = append(fields, "error", ctx.Errors.String())
+			errMsg = ctx.Errors.String()
 		}
 
-		switch {
-		case status >= http.StatusInternalServerError:
-			requestLogger.Error("request completed", fields...)
-		case status >= http.StatusBadRequest:
-			requestLogger.Warn("request completed", fields...)
-		default:
-			requestLogger.Info("request completed", fields...)
-		}
+		logging.LogHTTPRequest(requestLogger, ctx.Request.Method, path, status, latency, errMsg)
 	}
 }
 
@@ -100,12 +86,4 @@ func PanicRecoveryMiddleware(baseLogger *slog.Logger) gin.HandlerFunc {
 
 		ctx.Next()
 	}
-}
-
-func newRequestID() string {
-	bytes := make([]byte, 12)
-	if _, err := rand.Read(bytes); err != nil {
-		return fmt.Sprintf("req-%d", time.Now().UnixNano())
-	}
-	return hex.EncodeToString(bytes)
 }

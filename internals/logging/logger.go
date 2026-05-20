@@ -1,10 +1,17 @@
 package logging
 
 import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"os"
 	"strings"
+	"sync"
+	"time"
 )
 
 const (
@@ -31,12 +38,59 @@ func New(cfg *Config) *slog.Logger {
 	}
 
 	if resolved.Environment == EnvironmentProduction {
-		handlerOptions.ReplaceAttr = productionReplaceAttr
 		return slog.New(slog.NewJSONHandler(resolved.Output, handlerOptions))
 	}
 
-	handlerOptions.ReplaceAttr = developmentReplaceAttr
-	return slog.New(slog.NewTextHandler(resolved.Output, handlerOptions))
+	// Use custom handler for readable colored logs in development.
+	return slog.New(&coloredHandler{
+		output: resolved.Output,
+		level:  resolved.Level,
+	})
+}
+
+// coloredHandler outputs colored logs for development.
+// It formats: timestamp [COLORED_LEVEL] message key=value ...
+type coloredHandler struct {
+	output io.Writer
+	level  slog.Level
+	mu     sync.Mutex
+}
+
+func (h *coloredHandler) Enabled(_ context.Context, level slog.Level) bool {
+	return level >= h.level
+}
+
+func (h *coloredHandler) Handle(ctx context.Context, record slog.Record) error {
+	if !h.Enabled(ctx, record.Level) {
+		return nil
+	}
+
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	timestamp := record.Time.Format("15:04:05.000")
+	levelStr := colorizeLevel(record.Level)
+	msg := record.Message
+
+	// Write: timestamp [COLORED_LEVEL] message
+	fmt.Fprintf(h.output, "%s %s %s", timestamp, levelStr, msg)
+
+	// Append key=value attributes
+	record.Attrs(func(attr slog.Attr) bool {
+		fmt.Fprintf(h.output, " %s=%s", attr.Key, formatValue(attr.Value))
+		return true
+	})
+
+	fmt.Fprint(h.output, "\n")
+	return nil
+}
+
+func (h *coloredHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return h
+}
+
+func (h *coloredHandler) WithGroup(name string) slog.Handler {
+	return h
 }
 
 func resolveConfig(cfg *Config) Config {
@@ -104,37 +158,79 @@ func parseLevel(raw string) (slog.Level, bool) {
 	return level, true
 }
 
-func developmentReplaceAttr(_ []string, attr slog.Attr) slog.Attr {
-	switch attr.Key {
-	case slog.TimeKey:
-		return slog.String("timestamp", attr.Value.Time().Format("15:04:05.000"))
-	case slog.LevelKey:
-		level := attr.Value.Any().(slog.Level)
-		return slog.String("level", colorizeLevel(level))
-	default:
-		return attr
-	}
-}
-
-func productionReplaceAttr(_ []string, attr slog.Attr) slog.Attr {
-	switch attr.Key {
-	case slog.TimeKey:
-		return slog.Attr{Key: "timestamp", Value: attr.Value}
-	default:
-		return attr
-	}
-}
-
 func colorizeLevel(level slog.Level) string {
 	name := strings.ToUpper(level.String())
 	switch {
 	case level >= slog.LevelError:
+		// Red for ERROR
 		return "\x1b[31m" + name + "\x1b[0m"
 	case level >= slog.LevelWarn:
+		// Yellow for WARN
 		return "\x1b[33m" + name + "\x1b[0m"
 	case level >= slog.LevelInfo:
+		// Cyan for INFO
 		return "\x1b[36m" + name + "\x1b[0m"
 	default:
+		// Magenta for DEBUG
 		return "\x1b[35m" + name + "\x1b[0m"
+	}
+}
+
+func formatValue(value slog.Value) string {
+	switch value.Kind() {
+	case slog.KindString:
+		return value.String()
+	case slog.KindInt64:
+		return fmt.Sprintf("%d", value.Int64())
+	case slog.KindUint64:
+		return fmt.Sprintf("%d", value.Uint64())
+	case slog.KindFloat64:
+		return fmt.Sprintf("%v", value.Float64())
+	case slog.KindBool:
+		return fmt.Sprintf("%v", value.Bool())
+	case slog.KindDuration:
+		return value.Duration().String()
+	case slog.KindTime:
+		return value.Time().Format(time.RFC3339Nano)
+	default:
+		return fmt.Sprintf("%v", value.Any())
+	}
+}
+
+// GenerateRequestID creates a unique request ID for tracing.
+// Falls back to timestamp-based ID if crypto/rand fails.
+func GenerateRequestID() string {
+	bytes := make([]byte, 12)
+	if _, err := rand.Read(bytes); err != nil {
+		return fmt.Sprintf("req-%d", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(bytes)
+}
+
+// LogHTTPRequest logs an HTTP request with consistent formatting and status-based levels.
+// This helper reduces boilerplate in middleware.
+func LogHTTPRequest(logger *slog.Logger, method, path string, status int, latency time.Duration, errMsg string) {
+	if logger == nil {
+		logger = slog.Default()
+	}
+
+	fields := []any{
+		"method", method,
+		"path", path,
+		"status", status,
+		"latency", latency.String(),
+	}
+
+	if errMsg != "" {
+		fields = append(fields, "error", errMsg)
+	}
+
+	switch {
+	case status >= http.StatusInternalServerError:
+		logger.Error("request completed", fields...)
+	case status >= http.StatusBadRequest:
+		logger.Warn("request completed", fields...)
+	default:
+		logger.Info("request completed", fields...)
 	}
 }
