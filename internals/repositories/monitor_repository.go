@@ -126,3 +126,56 @@ func (r *MonitorRepository) DeleteByIDInOrganization(ctx context.Context, organi
 	}
 	return nil
 }
+
+func (r *MonitorRepository) ListActive(ctx context.Context) ([]models.Monitor, error) {
+	query := `
+		SELECT id, organization_id, name, url, status, status_code, interval_sec, timeout_ms, active, created_at
+		FROM monitors
+		WHERE active = TRUE
+	`
+	rows, err := r.db.Query(ctx, query)
+	if err != nil {
+		return nil, mapRepositoryError(err)
+	}
+	defer rows.Close()
+
+	var monitors []models.Monitor
+	for rows.Next() {
+		var monitor models.Monitor
+		if err := rows.Scan(
+			&monitor.ID,
+			&monitor.OrganizationID,
+			&monitor.Name,
+			&monitor.URL,
+			&monitor.Status,
+			&monitor.StatusCode,
+			&monitor.IntervalSec,
+			&monitor.TimeoutMs,
+			&monitor.Active,
+			&monitor.CreatedAt,
+		); err != nil {
+			return nil, mapRepositoryError(err)
+		}
+		monitors = append(monitors, monitor)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, mapRepositoryError(err)
+	}
+
+	return monitors, nil
+}
+
+func (r *MonitorRepository) UpdateStatus(ctx context.Context, monitorID, status string, statusCode int) error {
+	tag, err := r.db.Exec(ctx, `
+		UPDATE monitors
+		SET status = $2, status_code = $3
+		WHERE id = $1
+	`, monitorID, status, statusCode)
+	if err != nil {
+		return mapRepositoryError(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return utils.ErrNotFound
+	}
+	return nil
+}

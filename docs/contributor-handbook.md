@@ -21,6 +21,7 @@ The code is intentionally layered:
 | Controllers | `internals/controllers/` | Bind JSON/query input, call services, return HTTP responses. |
 | Services | `internals/services/` | Business rules, defaults, transactions, and cross-repository behavior. |
 | Repositories | `internals/repositories/` | SQL access and database error mapping. |
+| Workers | `internals/workers/` | Background jobs that call services and keep long-running process logic out of controllers and repositories. |
 | Middleware | `internals/middleware/` | JWT auth, organization membership loading, and role checks. |
 | DTOs | `internals/dto/` | Request payloads, query params, and shared response shapes. |
 | Models | `internals/models/` | Database-backed domain structs and JSON output fields. |
@@ -32,10 +33,13 @@ The code is intentionally layered:
 The server starts in `cmd/api/main.go`:
 
 1. Loads `.env` with `godotenv.Load()`.
-2. Opens a Postgres pool from `DATABASE_URL`.
-3. Creates a default Gin router.
-4. Calls `routes.SetupRoutes(router, db)`.
-5. Runs the API on `:8080`.
+2. Creates a root context that is cancelled on `SIGINT` or `SIGTERM`.
+3. Opens a Postgres pool from `DATABASE_URL`.
+4. Creates a default Gin router.
+5. Calls `routes.SetupRoutes(router, db)`.
+6. Builds the uptime worker dependencies and starts `workers.UptimeWorker` in a goroutine.
+7. Runs the API on `:8080` through `http.Server`.
+8. On shutdown, cancels in-flight worker checks, gracefully shuts down the HTTP server, waits for the worker to stop, and then closes the database pool.
 
 Route setup builds the dependency graph once:
 
@@ -47,6 +51,12 @@ Route setup builds the dependency graph once:
 This means most feature work should follow the same path:
 
 `route -> middleware -> controller -> service -> repository -> database`
+
+Background work follows the same separation of concerns without HTTP-specific layers:
+
+`worker -> service -> repository -> database`
+
+Workers should live in `internals/workers/`, should not contain SQL, and should not bypass services for business writes.
 
 ## Authentication Flow
 
@@ -127,6 +137,39 @@ GET /organizations/:orgID/monitor-checks?monitor_id=<optional>&limit=100&offset=
 
 If `monitor_id` is present, the service first verifies that monitor belongs to the current organization.
 
+Each persisted monitor check includes:
+
+- `status`: `up`, `down`, or `unknown`
+- `status_code`: HTTP response status code, or `0` when no response was received
+- `response_time_ms`: measured request duration
+- `error_message`: network or status error details when the check is down
+- `checked_at`: timestamp recorded for the check
+
+## Uptime Worker Flow
+
+`UptimeWorker` runs from `cmd/api/main.go` and keeps monitor polling inside `internals/workers/`.
+
+The worker:
+
+1. Loads active monitors through `MonitorService.ListActiveForChecking`.
+2. Uses an in-memory scheduler to respect each monitor's `interval_sec`.
+3. Runs due monitors concurrently with a small fixed concurrency limit.
+4. Uses one shared `http.Client` for all checks instead of creating a client per request.
+5. Applies each monitor's `timeout_ms` with `context.WithTimeout`.
+6. Treats `2xx` and `3xx` responses as `up`.
+7. Treats network failures, timeouts, `4xx`, and `5xx` responses as `down`.
+8. Persists the result through `MonitorService.RecordCheckResult`.
+9. Stops when the root application context is cancelled.
+
+The service records check results in a transaction. It inserts the `monitor_checks` row and updates the monitor's current `status` and `status_code` together, so history and current state do not drift apart.
+
+Keep worker responsibilities narrow:
+
+- Workers own scheduling, concurrency, HTTP execution, cancellation, and logging.
+- Services own business decisions and transactional persistence.
+- Repositories own SQL only.
+- Controllers stay focused on request binding and HTTP responses.
+
 ## Database Flow
 
 The migrations define this core schema:
@@ -138,6 +181,8 @@ The migrations define this core schema:
 - `monitor_checks`
 
 The first migration enables `pgcrypto` so UUID primary keys can use `gen_random_uuid()`.
+
+`monitor_checks.status` is constrained to `up`, `down`, or `unknown`. The worker writes explicit check status, while `monitors.status` stores the latest known state for fast monitor list responses.
 
 Repository methods should return domain errors through `mapRepositoryError` where possible:
 
@@ -228,6 +273,7 @@ Keep responsibilities separated:
 - Controllers bind and respond.
 - Services decide behavior.
 - Repositories own SQL.
+- Workers run background process logic and call services for business operations.
 - Middleware loads reusable request context and enforces access checks.
 - DTOs describe external input.
 - Models describe persisted domain data.
@@ -240,7 +286,6 @@ When adding SQL, keep UUID ownership boundaries explicit. Organization-scoped op
 
 ## Current Gaps To Know
 
-- The `workers.MonitorChecker` interface exists, but a concrete background monitor runner is not wired into `cmd/api/main.go`.
 - Migrations exist as SQL files, but the API does not run them automatically.
 - There are no dedicated tests in the current tree; start with focused service or repository tests when changing behavior.
 - The server port is hardcoded to `8080`.

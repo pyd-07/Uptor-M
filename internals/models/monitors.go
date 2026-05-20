@@ -18,6 +18,7 @@ type Monitor struct {
 type MonitorCheck struct {
 	ID             string    `db:"id" json:"id"`
 	MonitorID      string    `db:"monitor_id" json:"monitor_id"`
+	Status         string    `db:"status" json:"status"`
 	StatusCode     int       `db:"status_code" json:"status_code"`
 	ResponseTimeMs int       `db:"response_time_ms" json:"response_time_ms"`
 	ErrorMessage   *string   `db:"error_message" json:"error_message,omitempty"`

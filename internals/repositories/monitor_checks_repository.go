@@ -16,7 +16,7 @@ func NewMonitorCheckRepository(db DBTX) *MonitorCheckRepository {
 
 func (r *MonitorCheckRepository) ListByOrganization(ctx context.Context, organizationID, monitorID string, limit, offset int) ([]models.MonitorCheck, error) {
 	query := `
-		SELECT mc.id, mc.monitor_id, mc.status_code, mc.response_time_ms, mc.error_message, mc.checked_at
+		SELECT mc.id, mc.monitor_id, mc.status, mc.status_code, mc.response_time_ms, mc.error_message, mc.checked_at
 		FROM monitor_checks mc
 		INNER JOIN monitors m ON m.id = mc.monitor_id
 		WHERE m.organization_id = $1
@@ -37,6 +37,7 @@ func (r *MonitorCheckRepository) ListByOrganization(ctx context.Context, organiz
 		if err := rows.Scan(
 			&check.ID,
 			&check.MonitorID,
+			&check.Status,
 			&check.StatusCode,
 			&check.ResponseTimeMs,
 			&check.ErrorMessage,
@@ -55,15 +56,16 @@ func (r *MonitorCheckRepository) ListByOrganization(ctx context.Context, organiz
 
 func (r *MonitorCheckRepository) Create(ctx context.Context, check *models.MonitorCheck) (*models.MonitorCheck, error) {
 	query := `
-		INSERT INTO monitor_checks (monitor_id, status_code, response_time_ms, error_message, checked_at)
-		VALUES ($1, $2, $3, $4, COALESCE($5, NOW()))
-		RETURNING id, monitor_id, status_code, response_time_ms, error_message, checked_at
+		INSERT INTO monitor_checks (monitor_id, status, status_code, response_time_ms, error_message, checked_at)
+		VALUES ($1, $2, $3, $4, $5, COALESCE($6, NOW()))
+		RETURNING id, monitor_id, status, status_code, response_time_ms, error_message, checked_at
 	`
 
 	var created models.MonitorCheck
 	err := r.db.QueryRow(ctx,
 		query,
 		check.MonitorID,
+		check.Status,
 		check.StatusCode,
 		check.ResponseTimeMs,
 		check.ErrorMessage,
@@ -71,6 +73,7 @@ func (r *MonitorCheckRepository) Create(ctx context.Context, check *models.Monit
 	).Scan(
 		&created.ID,
 		&created.MonitorID,
+		&created.Status,
 		&created.StatusCode,
 		&created.ResponseTimeMs,
 		&created.ErrorMessage,

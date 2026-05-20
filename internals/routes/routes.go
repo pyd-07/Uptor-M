@@ -19,7 +19,7 @@ func SetupRoutes(router *gin.Engine, db *pgxpool.Pool) {
 	authService := services.NewAuthService(userRepository)
 	userService := services.NewUserService(userRepository)
 	organizationService := services.NewOrganizationService(db, organizationRepository, userRepository)
-	monitorService := services.NewMonitorService(monitorRepository, monitorCheckRepository)
+	monitorService := services.NewMonitorService(db, monitorRepository, monitorCheckRepository)
 
 	authController := controllers.NewAuthController(authService)
 	userController := controllers.NewUserController(userService)
