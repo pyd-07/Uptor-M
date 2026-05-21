@@ -14,7 +14,11 @@ import (
 
 func SetupRoutes(db *pgxpool.Pool, logger *slog.Logger) *gin.Engine {
 	router := gin.New()
-	router.Use(middleware.RequestLoggingMiddleware(logger), middleware.PanicRecoveryMiddleware(logger))
+	router.Use(
+		middleware.CORSMiddleware(),
+		middleware.RequestLoggingMiddleware(logger),
+		middleware.PanicRecoveryMiddleware(logger),
+	)
 
 	userRepository := repositories.NewUserRepository(db)
 	organizationRepository := repositories.NewOrganizationRepository(db)

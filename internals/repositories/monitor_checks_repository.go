@@ -21,7 +21,7 @@ func (r *MonitorCheckRepository) ListByOrganization(ctx context.Context, organiz
 		FROM monitor_checks mc
 		INNER JOIN monitors m ON m.id = mc.monitor_id
 		WHERE m.organization_id = $1
-		  AND ($2 = '' OR mc.monitor_id = $2::uuid)
+		  AND (NULLIF($2, '') IS NULL OR mc.monitor_id = NULLIF($2, '')::uuid)
 		ORDER BY mc.checked_at DESC
 		LIMIT $3 OFFSET $4
 	`

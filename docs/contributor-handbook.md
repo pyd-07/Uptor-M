@@ -193,6 +193,19 @@ Controllers should not expose raw repository errors directly. Use `respondError`
 
 ## Local Setup
 
+### Docker (full stack)
+
+For Postgres + API (Air hot reload) + Next.js in one command, see **[docs/docker.md](docker.md)**. Quick start from the repo root:
+
+```sh
+cp .env.example .env
+docker compose up --build
+```
+
+Uptime and email workers run inside the API container (same as `go run ./cmd/api`); no separate worker service.
+
+### Native Go API
+
 Required environment variables:
 
 ```env
