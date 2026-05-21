@@ -1,5 +1,0 @@
-./auth_middleware.go
-./context.go
-./logging_middleware.go
-./organization_middleware.go
-./role_middleware.go

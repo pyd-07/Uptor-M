@@ -1,7 +1,0 @@
-./alert_service.go
-./auth_service.go
-./email_service.go
-./monitor_service.go
-./organization_service.go
-./resend_sender.go
-./user_service.go
