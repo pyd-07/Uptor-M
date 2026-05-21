@@ -122,6 +122,35 @@ func (r *MonitorRepository) FindByIDInOrganization(ctx context.Context, organiza
 	return &monitor, nil
 }
 
+func (r *MonitorRepository) FindByIDForUpdate(ctx context.Context, monitorID string) (*models.Monitor, error) {
+	query := `
+		SELECT id, organization_id, name, url, status, status_code, interval_sec, timeout_ms, active, created_at
+		FROM monitors
+		WHERE id = $1
+		FOR UPDATE
+	`
+
+	var monitor models.Monitor
+	err := r.db.QueryRow(ctx, query, monitorID).Scan(
+		&monitor.ID,
+		&monitor.OrganizationID,
+		&monitor.Name,
+		&monitor.URL,
+		&monitor.Status,
+		&monitor.StatusCode,
+		&monitor.IntervalSec,
+		&monitor.TimeoutMs,
+		&monitor.Active,
+		&monitor.CreatedAt,
+	)
+	if err != nil {
+		logging.FromContext(ctx).Error("find monitor for update query failed", "error", err)
+		return nil, mapRepositoryError(err)
+	}
+
+	return &monitor, nil
+}
+
 func (r *MonitorRepository) DeleteByIDInOrganization(ctx context.Context, organizationID, monitorID string) error {
 	tag, err := r.db.Exec(ctx, `DELETE FROM monitors WHERE organization_id = $1 AND id = $2`, organizationID, monitorID)
 	if err != nil {

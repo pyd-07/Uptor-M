@@ -138,6 +138,16 @@ func (s *MonitorService) RecordCheckResult(ctx context.Context, result MonitorCh
 	// drift apart when one write succeeds and the other fails.
 	monitors := repositories.NewMonitorRepository(tx)
 	monitorChecks := repositories.NewMonitorCheckRepository(tx)
+	monitorAlerts := repositories.NewMonitorAlertRepository(tx)
+	emailAlerts := repositories.NewEmailAlertRepository(tx)
+	organizations := repositories.NewOrganizationRepository(tx)
+
+	monitor, err := monitors.FindByIDForUpdate(ctx, result.MonitorID)
+	if err != nil {
+		logging.FromContext(ctx).Error("load monitor for alert transition failed", "error", err)
+		return nil, err
+	}
+	ctx = logging.WithOrganizationID(ctx, monitor.OrganizationID)
 
 	check, err := monitorChecks.Create(ctx, &models.MonitorCheck{
 		MonitorID:      result.MonitorID,
@@ -155,6 +165,17 @@ func (s *MonitorService) RecordCheckResult(ctx context.Context, result MonitorCh
 	if err := monitors.UpdateStatus(ctx, result.MonitorID, result.Status, result.StatusCode); err != nil {
 		logging.FromContext(ctx).Error("update monitor status failed", "error", err)
 		return nil, err
+	}
+
+	if alertType := MonitorAlertTypeForTransition(monitor.Status, result.Status); alertType != "" {
+		// Alert events are created in the same transaction as the state change,
+		// but email delivery is only queued here. The separate email worker owns
+		// provider calls so uptime checks never wait on external mail services.
+		alertService := NewAlertService(monitorAlerts, emailAlerts, organizations)
+		if _, err := alertService.CreateAndQueueEmail(ctx, monitor, alertType); err != nil {
+			logging.FromContext(ctx).Error("create alert for monitor transition failed", "alert_type", alertType, "error", err)
+			return nil, err
+		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -45,13 +46,35 @@ func main() {
 	workerLogger := logging.FromContext(logging.WithWorkerName(context.Background(), "uptime-worker"))
 	uptimeWorker := workers.NewUptimeWorker(monitorService, workerLogger)
 
-	// The API and worker share one root context so SIGINT/SIGTERM cancels
-	// in-flight HTTP checks before the database pool is closed.
-	workerDone := make(chan struct{})
+	var workerWG sync.WaitGroup
+
+	// The API and workers share one root context so SIGINT/SIGTERM cancels
+	// in-flight uptime checks and email sends before the database pool is closed.
+	workerWG.Add(1)
 	go func() {
-		defer close(workerDone)
+		defer workerWG.Done()
 		uptimeWorker.Start(ctx)
 	}()
+
+	if emailSender, err := services.NewResendSender(
+		os.Getenv("RESEND_API_KEY"),
+		firstNonEmpty(os.Getenv("ALERT_EMAIL_FROM"), os.Getenv("RESEND_FROM_EMAIL")),
+		os.Getenv("RESEND_BASE_URL"),
+		&http.Client{Timeout: 10 * time.Second},
+	); err != nil {
+		logger.Warn("email worker disabled; resend configuration is incomplete", "error", err)
+	} else {
+		emailAlertRepository := repositories.NewEmailAlertRepository(db)
+		emailLogger := logging.FromContext(logging.WithWorkerName(context.Background(), "email-worker"))
+		emailService := services.NewEmailService(emailAlertRepository, emailSender, emailLogger)
+		emailWorker := workers.NewEmailWorker(emailService, emailLogger)
+
+		workerWG.Add(1)
+		go func() {
+			defer workerWG.Done()
+			emailWorker.Start(ctx)
+		}()
+	}
 
 	server := &http.Server{
 		Addr:    ":8080",
@@ -74,5 +97,14 @@ func main() {
 	}
 
 	stop()
-	<-workerDone
+	workerWG.Wait()
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if value != "" {
+			return value
+		}
+	}
+	return ""
 }

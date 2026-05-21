@@ -16,9 +16,6 @@ import (
 const (
 	workerPollInterval      = 30 * time.Second
 	workerMaxConcurrentJobs = 10
-
-	monitorStatusUp   = "up"
-	monitorStatusDown = "down"
 )
 
 type UptimeWorker struct {
@@ -146,7 +143,7 @@ func (w *UptimeWorker) checkMonitor(ctx context.Context, monitor models.Monitor)
 	startedAt := time.Now()
 	result := services.MonitorCheckResult{
 		MonitorID:  monitor.ID,
-		Status:     monitorStatusDown,
+		Status:     services.MonitorStatusDown,
 		CheckedAt:  startedAt.UTC(),
 		StatusCode: 0,
 	}
@@ -172,7 +169,7 @@ func (w *UptimeWorker) checkMonitor(ctx context.Context, monitor models.Monitor)
 
 	result.StatusCode = response.StatusCode
 	if response.StatusCode >= http.StatusOK && response.StatusCode < http.StatusBadRequest {
-		result.Status = monitorStatusUp
+		result.Status = services.MonitorStatusUp
 	} else {
 		message := fmt.Sprintf("unexpected status code: %d", response.StatusCode)
 		result.ErrorMessage = &message
